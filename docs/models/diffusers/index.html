@@ -10306,7 +10306,7 @@ Native checkpoints contain Python metadata: only load trusted checkpoints.</p>
     <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">own</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_klein</span><span class="p">:</span>
         <span class="c1"># Mistral3 checkpoints retain the Transformers 4 names;</span>
         <span class="c1"># Transformers 5 nests the backbone under model instead.</span>
-        <span class="c1"># Accept both layouts, including old UniTorch checkpoints.</span>
+        <span class="c1"># Accept both layouts, including old unitorch checkpoints.</span>
         <span class="k">for</span> <span class="n">source</span><span class="p">,</span> <span class="n">target</span> <span class="ow">in</span> <span class="p">(</span>
             <span class="p">(</span><span class="s2">&quot;text.language_model.model.&quot;</span><span class="p">,</span> <span class="s2">&quot;text.model.language_model.&quot;</span><span class="p">),</span>
             <span class="p">(</span><span class="s2">&quot;text.language_model.lm_head.&quot;</span><span class="p">,</span> <span class="s2">&quot;text.lm_head.&quot;</span><span class="p">),</span>

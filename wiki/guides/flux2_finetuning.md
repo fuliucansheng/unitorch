@@ -2,7 +2,7 @@
 
 支持以下两个**确切的官方检查点**，每个提供文生图、图像编辑，以及 LoRA、全 diffusion transformer 参数微调，共 8 个组合。
 
-| UniTorch 名称 | 官方仓库 | 文本编码器 / hidden-state 层 | Guidance | 默认推理步数 |
+| unitorch 名称 | 官方仓库 | 文本编码器 / hidden-state 层 | Guidance | 默认推理步数 |
 |---|---|---|---|---|
 | `flux2-dev` | `black-forest-labs/FLUX.2-dev` | `Mistral3ForConditionalGeneration`，`(10, 20, 30)` | transformer 有 guidance embedding，默认 `4.0` | 50 |
 | `flux2-klein-4b` | `black-forest-labs/FLUX.2-klein-4B` | `Qwen3ForCausalLM`，`(9, 18, 27)` | 无 guidance embedding，默认 `1.0` | 4 |
@@ -11,7 +11,7 @@
 
 ## 环境、权重与缓存
 
-在仓库根目录激活已安装 UniTorch 的虚拟环境，再选择本机的数据与产物目录：
+在仓库根目录激活已安装 unitorch 的虚拟环境，再选择本机的数据与产物目录：
 
 ```bash
 FLUX2_BIN="${VIRTUAL_ENV:?Activate your installed virtual environment}/bin"
@@ -23,7 +23,7 @@ export TORCH_EXTENSIONS_DIR="$FLUX2_RUN_ROOT/torch_extensions"
 
 使用本仓库的 editable 安装，不设置 `PYTHONPATH`。system-site-packages venv 不一定有 `torchrun` console script，所以下文通过该 venv 的 `python -m torch.distributed.run` 启动同一入口。验证环境为 Torch 2.10.0、Diffusers 0.38.0、Transformers 5.7.0、PEFT 0.19.1、DeepSpeed 0.17.0。PEFT 0.18.1 与此 Transformers 版本的文本 adapter API 不兼容，请使用兼容的 PEFT 版本。
 
-先检查已有 Hub/UniTorch 缓存，优先复用官方 Diffusers snapshot。`UNITORCH_CACHE` 会影响 `HF_HOME`，改变它之前先定位缓存。配置的 `pretrained_model_path` 可指向已有 snapshot，包含 `transformer/`、`text_encoder/`、`vae/`、`scheduler/`、`tokenizer/`。所有组件都通过明确的 concrete 类加载。普通加载使用各组件的分片读取；ZeRO 初始化时逐 shard、逐 tensor 复制到分区，不同时保留完整模型的多份权重。
+先检查已有 Hub/unitorch 缓存，优先复用官方 Diffusers snapshot。`UNITORCH_CACHE` 会影响 `HF_HOME`，改变它之前先定位缓存。配置的 `pretrained_model_path` 可指向已有 snapshot，包含 `transformer/`、`text_encoder/`、`vae/`、`scheduler/`、`tokenizer/`。所有组件都通过明确的 concrete 类加载。普通加载使用各组件的分片读取；ZeRO 初始化时逐 shard、逐 tensor 复制到分区，不同时保留完整模型的多份权重。
 
 未设置 `pretrained_model_path` 时使用注册表中的官方资源。dev 的受限文件需要**已有、有效**的 Hub 授权和用户自行接受的许可；此代码不会代替用户接受许可。也可以分别覆盖 `config_path`、`text_config_path`、`vae_config_path`、`scheduler_config_path` 和 `pretrained_weight_path`。缓存、训练产物均应位于数据盘。
 
@@ -128,9 +128,9 @@ dev prompt 使用官方 system message，去掉 `[IMG]` 标记且不添加 gener
 
 ## 检查点、恢复与推理
 
-普通 LoRA 的 `pytorch_model*.bin` 仅包含 adapters；E2E 的文件包含完整 `transformer.*` 和显式解冻的编码组件。冻结文本/VAE 从同一官方底座复用。旧的完整 UniTorch 模型检查点仍可读取。
+普通 LoRA 的 `pytorch_model*.bin` 仅包含 adapters；E2E 的文件包含完整 `transformer.*` 和显式解冻的编码组件。冻结文本/VAE 从同一官方底座复用。旧的完整 unitorch 模型检查点仍可读取。
 
-原生 adapter keys 形如 `transformer.transformer_blocks.0.attn.to_q.lora_A.default.weight` / `lora_B.default.weight`。它们是 UniTorch native checkpoint，不是自动带 `adapter_config.json` 的 Diffusers LoRA 发布目录。恢复前先校验所有必需的训练组件/adapters keys 和完整 tensor shape（ZeRO 参数使用 `ds_shape`）；校验失败不会先恢复部分权重。普通基础权重的逐 shard 加载仍保持宽松。加载时必须保持 `lora_r`、`lora_alpha`、targets 和底座一致；底座 linear keys 会根据实际 adapter 的 `base_layer` 自动匹配，也支持自定义 targets。Mistral3 的旧/新 checkpoint key 布局都支持。
+原生 adapter keys 形如 `transformer.transformer_blocks.0.attn.to_q.lora_A.default.weight` / `lora_B.default.weight`。它们是 unitorch native checkpoint，不是自动带 `adapter_config.json` 的 Diffusers LoRA 发布目录。恢复前先校验所有必需的训练组件/adapters keys 和完整 tensor shape（ZeRO 参数使用 `ds_shape`）；校验失败不会先恢复部分权重。普通基础权重的逐 shard 加载仍保持宽松。加载时必须保持 `lora_r`、`lora_alpha`、targets 和底座一致；底座 linear keys 会根据实际 adapter 的 `base_layer` 自动匹配，也支持自定义 targets。Mistral3 的旧/新 checkpoint key 布局都支持。
 
 普通 LoRA 恢复：使用同一个 `cache_dir`，增加 `epochs`，latest 模型、optimizer 和 `info.json` 会自动恢复。例如：
 
@@ -153,7 +153,7 @@ GPU 配置使用 DeepSpeed CPUAdam；首次运行可能需要编译其扩展，�
 
 DeepSpeed task 的输入、标签和验证聚合跟随 accelerator/engine 的执行设备。选择 CPU/Gloo 时，即使宿主机 CUDA 可见也使用 CPU；CUDA/NCCL 的 CPU 参数 offload 仍以 GPU 为执行设备。
 
-将原生 ZeRO-3 latest 导出为推理文件，在已安装 UniTorch 和 DeepSpeed 的环境中调用包 API（只读取自己信任的原生检查点）。以下相对路径对应上文默认的 `FLUX2_RUN_ROOT`，自定义目录时请同步修改：
+将原生 ZeRO-3 latest 导出为推理文件，在已安装 unitorch 和 DeepSpeed 的环境中调用包 API（只读取自己信任的原生检查点）。以下相对路径对应上文默认的 `FLUX2_RUN_ROOT`，自定义目录时请同步修改：
 
 ```python
 from unitorch.models.diffusers.checkpoint_flux2 import export_zero_checkpoint

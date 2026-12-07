@@ -3549,7 +3549,7 @@
 
 
 <h1 id="flux3-image-klein-base">FLUX.3 image klein base<a class="headerlink" href="#flux3-image-klein-base" title="Permanent link">¤</a></h1>
-<p>UniTorch supports the exact <code>black-forest-labs/flux-3-image-klein-base</code>
+<p>unitorch supports the exact <code>black-forest-labs/flux-3-image-klein-base</code>
 checkpoint for text-to-image, reference-image editing, image-DiT LoRA and
 full image-DiT finetuning. This is a separate architecture from FLUX.2.
 FLUX.2 adapters and distilled FLUX.3 flow-map checkpoints are rejected.</p>
@@ -3586,7 +3586,7 @@ FLUX.2 VAE classes load the remaining components. Converted Diffusers component
 folders are also supported, including small real models used in CPU tests.
 There is no invented <code>Flux3Pipeline</code> API. Upstream's pipeline entry point is
 <code>ModularPipeline.from_pretrained(...)</code>, followed by <code>load_components(dtype=...)</code>.
-The tensor-level UniTorch model uses the same concrete transformer and recipe.</p>
+The tensor-level unitorch model uses the same concrete transformer and recipe.</p>
 <h2 id="scene-captions-and-data">Scene captions and data<a class="headerlink" href="#scene-captions-and-data" title="Permanent link">¤</a></h2>
 <p>Conditioning should describe the complete desired scene: subjects, garments,
 materials, colors, composition, lighting and placement. For paired-assets
@@ -3656,7 +3656,7 @@ up to 10 references are supported. Different resolutions can use separate calls.
 <span class="w">  </span>--pretrained_model_path<span class="o">=</span>./weights/flux-3-image-klein-base<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--test_file<span class="o">=</span>./data/editing-captions.tsv<span class="w"> </span>--cache_dir<span class="o">=</span>./runs/flux3-base
 </code></pre></div>
-<p>One-command LoRA pilot through the ordinary UniTorch training CLI:</p>
+<p>One-command LoRA pilot through the ordinary unitorch training CLI:</p>
 <div class="highlight"><pre><span></span><code>unitorch-train<span class="w"> </span>src/unitorch/cli/configs/diffusion/editing/flux3.klein-base.lora.ini<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--pretrained_model_path<span class="o">=</span>./weights/flux-3-image-klein-base<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--train_file<span class="o">=</span>./data/train.tsv<span class="w"> </span>--dev_file<span class="o">=</span>./data/val.tsv<span class="w"> </span><span class="se">\</span>
@@ -3748,7 +3748,7 @@ The parent reviewer creates that approval after examining same-seed base/LoRA
 images and swapped-reference controls. This development workflow does not start
 the formal 100-epoch run automatically.</p>
 <h2 id="checkpoints-and-validation-limits">Checkpoints and validation limits<a class="headerlink" href="#checkpoints-and-validation-limits" title="Permanent link">¤</a></h2>
-<p>Native UniTorch checkpoints contain only trained tensors plus a JSON sidecar
+<p>Native unitorch checkpoints contain only trained tensors plus a JSON sidecar
 with base fingerprint, architecture options and weight SHA256. Loading validates
 the entire file before changing a live parameter. LoRA <code>export_adapter(path)</code>
 writes PEFT <code>adapter_model.safetensors</code>, <code>adapter_config.json</code> and base-identity
@@ -3775,7 +3775,7 @@ pinned Diffusers modular pipeline does not contain that checker. This tensor
 adapter does not disable an upstream checker or claim that outputs were safety
 screened. Applications needing those checks should retain the BFL content-filter
 stage around inference and comply with the model license's content-filter terms.</p>
-<p>Weights use FLUX Kommunity License v1.0, not UniTorch's MIT code license. It permits
+<p>Weights use FLUX Kommunity License v1.0, not unitorch's MIT code license. It permits
 specified noncommercial uses and a qualified-user commercial-output exception;
 that exception is not blanket permission to fine-tune models commercially.
 Review the exact checkpoint's LICENSE.md and NOTICE.md for your intended use.

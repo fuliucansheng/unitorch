@@ -33,7 +33,7 @@ Always preserve unitorch's package/CLI separation.
 
 Project skills live in `skills/<skill-name>/SKILL.md`. This is the canonical
 location for Claude, Codex, OpenCode, Studio, and other coding agents working in
-this repository. Generated UniTorch copilot tool skills live under
+this repository. Generated unitorch copilot tool skills live under
 `skills/unitorch-copilot-tools/`.
 
 Before starting a task, inspect the frontmatter of each `skills/*/SKILL.md`.

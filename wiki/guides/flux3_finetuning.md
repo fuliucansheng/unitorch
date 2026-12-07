@@ -1,6 +1,6 @@
 # FLUX.3 image klein base
 
-UniTorch supports the exact `black-forest-labs/flux-3-image-klein-base`
+unitorch supports the exact `black-forest-labs/flux-3-image-klein-base`
 checkpoint for text-to-image, reference-image editing, image-DiT LoRA and
 full image-DiT finetuning. This is a separate architecture from FLUX.2.
 FLUX.2 adapters and distilled FLUX.3 flow-map checkpoints are rejected.
@@ -46,7 +46,7 @@ FLUX.2 VAE classes load the remaining components. Converted Diffusers component
 folders are also supported, including small real models used in CPU tests.
 There is no invented `Flux3Pipeline` API. Upstream's pipeline entry point is
 `ModularPipeline.from_pretrained(...)`, followed by `load_components(dtype=...)`.
-The tensor-level UniTorch model uses the same concrete transformer and recipe.
+The tensor-level unitorch model uses the same concrete transformer and recipe.
 
 ## Scene captions and data
 
@@ -130,7 +130,7 @@ unitorch-infer src/unitorch/cli/configs/diffusion/editing/flux3.ini \
   --test_file=./data/editing-captions.tsv --cache_dir=./runs/flux3-base
 ```
 
-One-command LoRA pilot through the ordinary UniTorch training CLI:
+One-command LoRA pilot through the ordinary unitorch training CLI:
 
 ```bash
 unitorch-train src/unitorch/cli/configs/diffusion/editing/flux3.klein-base.lora.ini \
@@ -240,7 +240,7 @@ the formal 100-epoch run automatically.
 
 ## Checkpoints and validation limits
 
-Native UniTorch checkpoints contain only trained tensors plus a JSON sidecar
+Native unitorch checkpoints contain only trained tensors plus a JSON sidecar
 with base fingerprint, architecture options and weight SHA256. Loading validates
 the entire file before changing a live parameter. LoRA `export_adapter(path)`
 writes PEFT `adapter_model.safetensors`, `adapter_config.json` and base-identity
@@ -272,7 +272,7 @@ adapter does not disable an upstream checker or claim that outputs were safety
 screened. Applications needing those checks should retain the BFL content-filter
 stage around inference and comply with the model license's content-filter terms.
 
-Weights use FLUX Kommunity License v1.0, not UniTorch's MIT code license. It permits
+Weights use FLUX Kommunity License v1.0, not unitorch's MIT code license. It permits
 specified noncommercial uses and a qualified-user commercial-output exception;
 that exception is not blanket permission to fine-tune models commercially.
 Review the exact checkpoint's LICENSE.md and NOTICE.md for your intended use.

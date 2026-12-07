@@ -3553,7 +3553,7 @@
 <table>
 <thead>
 <tr>
-<th>UniTorch 名称</th>
+<th>unitorch 名称</th>
 <th>官方仓库</th>
 <th>文本编码器 / hidden-state 层</th>
 <th>Guidance</th>
@@ -3579,7 +3579,7 @@
 </table>
 <p>这里的 klein 是 <strong>distilled 版本</strong>。上游推荐 <code>FLUX.2-klein-base-4B</code> 用于微调；蒸馏版继续训练可能损伤原有 4 步生成能力，必须重新评估质量。本实现保留用户指定的 distilled 检查点，未替换为 base，也没有为其他尺寸新增训练配置。</p>
 <h2 id="_1">环境、权重与缓存<a class="headerlink" href="#_1" title="Permanent link">¤</a></h2>
-<p>在仓库根目录激活已安装 UniTorch 的虚拟环境，再选择本机的数据与产物目录：</p>
+<p>在仓库根目录激活已安装 unitorch 的虚拟环境，再选择本机的数据与产物目录：</p>
 <div class="highlight"><pre><span></span><code><span class="nv">FLUX2_BIN</span><span class="o">=</span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">VIRTUAL_ENV</span><span class="p">:?Activate your installed virtual environment</span><span class="si">}</span><span class="s2">/bin&quot;</span>
 <span class="nv">FLUX2_RUN_ROOT</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/flux2-runs&quot;</span>
 <span class="nv">FLUX2_DATA_ROOT</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/data&quot;</span>
@@ -3587,7 +3587,7 @@
 <span class="s2">&quot;</span><span class="nv">$FLUX2_BIN</span><span class="s2">/python&quot;</span><span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>show<span class="w"> </span>unitorch<span class="w"> </span>torch<span class="w"> </span>diffusers<span class="w"> </span>transformers<span class="w"> </span>peft<span class="w"> </span>deepspeed
 </code></pre></div>
 <p>使用本仓库的 editable 安装，不设置 <code>PYTHONPATH</code>。system-site-packages venv 不一定有 <code>torchrun</code> console script，所以下文通过该 venv 的 <code>python -m torch.distributed.run</code> 启动同一入口。验证环境为 Torch 2.10.0、Diffusers 0.38.0、Transformers 5.7.0、PEFT 0.19.1、DeepSpeed 0.17.0。PEFT 0.18.1 与此 Transformers 版本的文本 adapter API 不兼容，请使用兼容的 PEFT 版本。</p>
-<p>先检查已有 Hub/UniTorch 缓存，优先复用官方 Diffusers snapshot。<code>UNITORCH_CACHE</code> 会影响 <code>HF_HOME</code>，改变它之前先定位缓存。配置的 <code>pretrained_model_path</code> 可指向已有 snapshot，包含 <code>transformer/</code>、<code>text_encoder/</code>、<code>vae/</code>、<code>scheduler/</code>、<code>tokenizer/</code>。所有组件都通过明确的 concrete 类加载。普通加载使用各组件的分片读取；ZeRO 初始化时逐 shard、逐 tensor 复制到分区，不同时保留完整模型的多份权重。</p>
+<p>先检查已有 Hub/unitorch 缓存，优先复用官方 Diffusers snapshot。<code>UNITORCH_CACHE</code> 会影响 <code>HF_HOME</code>，改变它之前先定位缓存。配置的 <code>pretrained_model_path</code> 可指向已有 snapshot，包含 <code>transformer/</code>、<code>text_encoder/</code>、<code>vae/</code>、<code>scheduler/</code>、<code>tokenizer/</code>。所有组件都通过明确的 concrete 类加载。普通加载使用各组件的分片读取；ZeRO 初始化时逐 shard、逐 tensor 复制到分区，不同时保留完整模型的多份权重。</p>
 <p>未设置 <code>pretrained_model_path</code> 时使用注册表中的官方资源。dev 的受限文件需要<strong>已有、有效</strong>的 Hub 授权和用户自行接受的许可；此代码不会代替用户接受许可。也可以分别覆盖 <code>config_path</code>、<code>text_config_path</code>、<code>vae_config_path</code>、<code>scheduler_config_path</code> 和 <code>pretrained_weight_path</code>。缓存、训练产物均应位于数据盘。</p>
 <p>本次核查的上游 revisions：</p>
 <ul>
@@ -3689,8 +3689,8 @@
 <p>dev prompt 使用官方 system message，去掉 <code>[IMG]</code> 标记且不添加 generation prompt。klein 使用 user-only chat、<code>add_generation_prompt=True</code>、<code>enable_thinking=False</code>。所选 hidden states 按官方顺序拼接；直接调用具体文本 backbone，避免计算未使用的巨大词表 logits。</p>
 <p>目标图与参考图均使用 VAE posterior <strong>mode</strong>，先 2×2 patchify，再按 BN 的 running mean/variance 和 epsilon 归一化。训练使用 FlowMatchEuler 的 1000 个 timestep、随机噪声插值和 <code>noise - latent</code> 的标量 MSE。训练 scheduler 与推理 scheduler 分离；4 步推理不会把训练 schedule 改成 4 步。保留旧 <code>snr_gamma</code> 参数以兼容配置，它不改变此 flow-matching 损失。distilled klein 不使用 CFG 或 guidance embedding；其 guidance 默认值为 1。</p>
 <h2 id="_5">检查点、恢复与推理<a class="headerlink" href="#_5" title="Permanent link">¤</a></h2>
-<p>普通 LoRA 的 <code>pytorch_model*.bin</code> 仅包含 adapters；E2E 的文件包含完整 <code>transformer.*</code> 和显式解冻的编码组件。冻结文本/VAE 从同一官方底座复用。旧的完整 UniTorch 模型检查点仍可读取。</p>
-<p>原生 adapter keys 形如 <code>transformer.transformer_blocks.0.attn.to_q.lora_A.default.weight</code> / <code>lora_B.default.weight</code>。它们是 UniTorch native checkpoint，不是自动带 <code>adapter_config.json</code> 的 Diffusers LoRA 发布目录。恢复前先校验所有必需的训练组件/adapters keys 和完整 tensor shape（ZeRO 参数使用 <code>ds_shape</code>）；校验失败不会先恢复部分权重。普通基础权重的逐 shard 加载仍保持宽松。加载时必须保持 <code>lora_r</code>、<code>lora_alpha</code>、targets 和底座一致；底座 linear keys 会根据实际 adapter 的 <code>base_layer</code> 自动匹配，也支持自定义 targets。Mistral3 的旧/新 checkpoint key 布局都支持。</p>
+<p>普通 LoRA 的 <code>pytorch_model*.bin</code> 仅包含 adapters；E2E 的文件包含完整 <code>transformer.*</code> 和显式解冻的编码组件。冻结文本/VAE 从同一官方底座复用。旧的完整 unitorch 模型检查点仍可读取。</p>
+<p>原生 adapter keys 形如 <code>transformer.transformer_blocks.0.attn.to_q.lora_A.default.weight</code> / <code>lora_B.default.weight</code>。它们是 unitorch native checkpoint，不是自动带 <code>adapter_config.json</code> 的 Diffusers LoRA 发布目录。恢复前先校验所有必需的训练组件/adapters keys 和完整 tensor shape（ZeRO 参数使用 <code>ds_shape</code>）；校验失败不会先恢复部分权重。普通基础权重的逐 shard 加载仍保持宽松。加载时必须保持 <code>lora_r</code>、<code>lora_alpha</code>、targets 和底座一致；底座 linear keys 会根据实际 adapter 的 <code>base_layer</code> 自动匹配，也支持自定义 targets。Mistral3 的旧/新 checkpoint key 布局都支持。</p>
 <p>普通 LoRA 恢复：使用同一个 <code>cache_dir</code>，增加 <code>epochs</code>，latest 模型、optimizer 和 <code>info.json</code> 会自动恢复。例如：</p>
 <div class="highlight"><pre><span></span><code><span class="s2">&quot;</span><span class="nv">$FLUX2_BIN</span><span class="s2">/unitorch-train&quot;</span><span class="w"> </span>examples/configs/diffusion/text2image/flux2.klein-4b.lora.ini<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--core/task/supervised@epochs<span class="o">=</span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
@@ -3705,7 +3705,7 @@
 <p>六个 DeepSpeed 配置使用 <code>examples/configs/deepspeed/flux2.zero3.cpu.json</code>、<code>zero_init=True</code>：模型在构造时分区；参数和 AdamW 状态 offload 到 CPU。<code>merge_zero3_checkpoint=False</code> 避免训练保存时构造完整 FP32 模型。原生模型与 optimizer shards 保存在 <code>pytorch_model_latest/checkpoint/</code>，同一 latest tag 被覆盖，冻结底座不重复写入。保留整个目录及根目录 <code>info.json</code>。同一个训练命令追加 <code>--core/task/deepspeed/supervised@epochs=2</code> 即可恢复。</p>
 <p>GPU 配置使用 DeepSpeed CPUAdam；首次运行可能需要编译其扩展，构建缓存放在上述数据盘目录。CPU/Gloo 自动化测试使用真实 PyTorch AdamW，已覆盖单进程恢复与双进程分片；这不代替 CUDA/NCCL 和 CPUAdam 扩展的官方权重实测。</p>
 <p>DeepSpeed task 的输入、标签和验证聚合跟随 accelerator/engine 的执行设备。选择 CPU/Gloo 时，即使宿主机 CUDA 可见也使用 CPU；CUDA/NCCL 的 CPU 参数 offload 仍以 GPU 为执行设备。</p>
-<p>将原生 ZeRO-3 latest 导出为推理文件，在已安装 UniTorch 和 DeepSpeed 的环境中调用包 API（只读取自己信任的原生检查点）。以下相对路径对应上文默认的 <code>FLUX2_RUN_ROOT</code>，自定义目录时请同步修改：</p>
+<p>将原生 ZeRO-3 latest 导出为推理文件，在已安装 unitorch 和 DeepSpeed 的环境中调用包 API（只读取自己信任的原生检查点）。以下相对路径对应上文默认的 <code>FLUX2_RUN_ROOT</code>，自定义目录时请同步修改：</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">unitorch.models.diffusers.checkpoint_flux2</span><span class="w"> </span><span class="kn">import</span> <span class="n">export_zero_checkpoint</span>
 
 <span class="n">result</span> <span class="o">=</span> <span class="n">export_zero_checkpoint</span><span class="p">(</span>

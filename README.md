@@ -111,10 +111,10 @@ npm run generate-skills
 
 ## Generated Skills
 
-Generated UniTorch copilot skills are written under
+Generated unitorch copilot skills are written under
 `skills/unitorch-copilot-tools/` beside the hand-written root skills. The npm
 generation scripts call the Python module directly, so run them from an
-environment where UniTorch has been installed. For local development, install
+environment where unitorch has been installed. For local development, install
 the package first with `python3 -m pip install -e .`; do not use `PYTHONPATH=src`
 as the normal path.
 
@@ -133,7 +133,7 @@ python3 -m unitorch.cli.copilots.skills validate --folder ./skills
 ```
 
 The install command above is provided by the external open-agent `skills` npm
-package. UniTorch only provides the root `skills/` layout for that ecosystem to
+package. unitorch only provides the root `skills/` layout for that ecosystem to
 copy; this repository does not publish or alias a local installer bin.
 
 Use `npm run generate-skills` and the Python entrypoints above when updating the
