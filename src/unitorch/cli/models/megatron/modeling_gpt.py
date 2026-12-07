@@ -2,7 +2,7 @@
 # Licensed under the MIT License.
 
 import torch
-from typing import Optional
+from typing import List, Optional
 from unitorch.utils import pop_value
 from unitorch.models.megatron import (
     MegatronGPTForGeneration as _MegatronGPTForGeneration,
@@ -31,6 +31,9 @@ class MegatronGPTForGeneration(_MegatronGPTForGeneration):
         rope_scaling: Optional[bool] = False,
         num_experts: Optional[int] = None,
         use_transformer_engine: Optional[bool] = False,
+        dtype: str = "bfloat16",
+        freeze_base_model: bool = False,
+        trainable_module_patterns: Optional[List[str]] = None,
     ):
         super().__init__(
             config_path=config_path,
@@ -43,6 +46,9 @@ class MegatronGPTForGeneration(_MegatronGPTForGeneration):
             rope_scaling=rope_scaling,
             num_experts=num_experts,
             use_transformer_engine=use_transformer_engine,
+            dtype=dtype,
+            freeze_base_model=freeze_base_model,
+            trainable_module_patterns=trainable_module_patterns,
         )
 
     @classmethod
@@ -54,11 +60,17 @@ class MegatronGPTForGeneration(_MegatronGPTForGeneration):
         config_path = cached_path(config_path)
         vocab_size = config.getoption("vocab_size", 32000)
         num_experts = config.getoption("num_experts", None)
+        dtype = config.getoption("dtype", "bfloat16")
+        freeze_base_model = config.getoption("freeze_base_model", False)
+        trainable_module_patterns = config.getoption("trainable_module_patterns", None)
 
         inst = cls(
             config_path,
             vocab_size=vocab_size,
             num_experts=num_experts,
+            dtype=dtype,
+            freeze_base_model=freeze_base_model,
+            trainable_module_patterns=trainable_module_patterns,
         )
         pretrained_weight_path = config.getoption("pretrained_weight_path", None)
         weight_path = pop_value(

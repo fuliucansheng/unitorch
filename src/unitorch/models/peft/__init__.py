@@ -357,6 +357,11 @@ class PeftWeightLoaderMixin(nn.Module):
             self.__base_state_dict__ = None
 
 
+from unitorch.models.peft.grpo import (
+    compute_grpo_loss,
+    resolve_reward_fn,
+    SeparateProcessGRPOSampler,
+)
 from unitorch.models.peft.modeling_clip import (
     ClipLoraForImageClassificationV2,
     ClipLoraForMatching,
@@ -368,15 +373,6 @@ from unitorch.models.peft.modeling_gemma import (
 from unitorch.models.peft.modeling_llama import (
     LlamaLoraForClassification,
     LlamaLoraForGeneration,
-)
-from unitorch.models.peft.modeling_llava import (
-    LlavaMistralClipLoraForClassification,
-    LlavaMistralClipLoraForGeneration,
-    LlavaLlamaSiglipLoraForGeneration,
-)
-from unitorch.models.peft.modeling_mistral import (
-    MistralLoraForClassification,
-    MistralLoraForGeneration,
 )
 from unitorch.models.peft.modeling_qwen import (
     QWen3LoraForGeneration,

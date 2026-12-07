@@ -80,8 +80,8 @@ Requires **Python >= 3.10** and **PyTorch 2.5+**.
 
 **Python API**
 ```python
-from unitorch.models.bart import BartForGeneration
-model = BartForGeneration("path/to/bart/config.json")
+from unitorch.models.qwen import QWen3ForGeneration
+model = QWen3ForGeneration("path/to/qwen3/config.json")
 
 # Configuration-driven setup
 from unitorch.cli import Config
@@ -91,13 +91,13 @@ config = Config("path/to/config.ini")
 **Multi-GPU Training**
 ```bash
 torchrun --no_python --nproc_per_node 4 \
-    unitorch-train examples/configs/generation/bart.ini \
+    unitorch-train src/unitorch/cli/configs/generation/qwen.lora.ini \
     --train_file path/to/train.tsv --dev_file path/to/dev.tsv
 ```
 
 **Inference**
 ```bash
-unitorch-infer examples/configs/generation/bart.ini --test_file path/to/test.tsv
+unitorch-infer src/unitorch/cli/configs/generation/qwen.lora.ini --test_file path/to/test.tsv
 ```
 
 **Agent and Skill Tools**
@@ -148,15 +148,14 @@ need to install the packaged repository skills.
 
 | Domain | Models |
 |--------|--------|
-| **Language** | BERT, RoBERTa, XLM-RoBERTa, BART, MBart, LLaMA, Mistral, QWen3, Gemma 4 |
-| **Vision** | BEiT, Swin Transformer, DINOv2, CLIP, SigLIP |
-| **Multimodal** | LLaVA, QWen3-VL, Gemma 4-VL, Chinese CLIP |
-| **Image Generation** | FLUX (StableFlux), FLUX.2 [dev] 32B and distilled FLUX.2 [klein] 4B (text-to-image/editing, transformer LoRA/full finetuning), FLUX.3 image klein base (text-to-image/editing, image-DiT LoRA/full finetuning), QWenImage |
+| **Language** | RoBERTa, LLaMA, QWen3, Gemma 4 |
+| **Vision** | Swin Transformer, DINOv2, CLIP, SigLIP |
+| **Multimodal** | QWen3-VL, Gemma 4-VL |
+| **Image Generation** | FLUX.2 [dev] 32B and distilled FLUX.2 [klein] 4B (text-to-image/editing, transformer LoRA/full finetuning), FLUX.3 image klein base (text-to-image/editing, image-DiT LoRA/full finetuning), QWenImage, VAE |
 | **Video Generation** | Wan (Wan2.2 TI2V-5B), Lucy Edit 1.1 Dev |
-| **Detection** | DETR, Grounding DINO |
-| **Segmentation** | SAM, Mask2Former, SegFormer, BRIA |
-| **Depth Estimation** | DPT |
-| **PEFT** | LoRA, DPO, GRPO (via peft wrappers) |
+| **Detection** | Grounding DINO |
+| **Segmentation** | SAM, Mask2Former, BRIA |
+| **PEFT & Backends** | LoRA, DPO, GRPO (PEFT with separate-process online sampler), vLLM, Megatron-Core (GPT finetuning & eval), ONNX |
 
 </details>
 

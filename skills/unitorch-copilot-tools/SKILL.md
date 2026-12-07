@@ -1,8 +1,8 @@
 ---
 name: "unitorch-copilot-tools"
-description: "Use when an agent needs to discover or invoke unitorch copilot tools, inspect registered models, processors, tasks, FastAPI services, and writers, or automate ML workflows through unitorch-copilot-cli after installing the unitorch package."
+description: "Use when an agent needs to discover or invoke UniTorch copilot tools, inspect registered models, processors, tasks, FastAPI services, and writers, or automate ML workflows through unitorch-copilot-cli."
 version: "0.0.2.1"
-author: "FULIUCANSHENG"
+author: "fuliucansheng@gmail.com"
 license: "MIT"
 metadata:
   hermes:
@@ -17,37 +17,54 @@ related_skills: ["unitorch-config-ini", "unitorch-train-model", "unitorch-infer-
 
 ## Overview
 
-`unitorch-copilot-tools` is the generated skill index for unitorch copilot tools. Use it to discover registered components, invoke tools through `unitorch-copilot-cli`, call the same tools from Python, and bridge to remote services exposed by `unitorch-fastapi` when a tool declares a FastAPI adapter. It assumes the `unitorch` package is installed and available through normal Python imports and installed CLI commands.
+`unitorch-copilot-tools` is the generated skill index for UniTorch copilot tools. Use it to discover registered components, invoke tools through `unitorch-copilot-cli`, call the same tools from Python, and bridge to remote services exposed by `unitorch-fastapi` when a tool declares a FastAPI adapter. It also preserves access to model and algorithm related workflows, including package info discovery for registered UniTorch components.
 
 ## Install
 
-Install unitorch from PyPI before using these tools:
+Generate the canonical project skills under the root `skills/` directory:
+
+Install UniTorch first; for local development, use an editable install such as `python3 -m pip install -e .` and run without `PYTHONPATH=src`:
 
 ```bash
-pip install unitorch
-# Optional extras only when needed:
-pip install "unitorch[fastapis]"
-pip install "unitorch[diffusers]"
+npm run generate-skills
 ```
 
-After installation, use Python imports or installed CLI commands directly:
+Install the published root skills into an agent skill folder with the external `skills` npm package:
 
 ```bash
-unitorch-copilot-cli core/copilot/pkg_infos
-unitorch-copilot-cli core/copilot/pkg_infos --name model
+npx skills add fuliucansheng/unitorch
+npx skills add fuliucansheng/unitorch --folder ./agent-skills
 ```
 
-```python
-from unitorch.cli.copilots import get_copilot_tool
+With `--folder ./agent-skills`, that external installer copies the root `skills/` package and can report:
 
-tool = get_copilot_tool("core/copilot/pkg_infos")
-result = tool.invoke(name="model")
+```json
+{
+  "repo": "fuliucansheng/unitorch",
+  "folder": "./agent-skills",
+  "copied": [
+    "unitorch-config-ini",
+    "unitorch-copilot-tools",
+    "unitorch-infer-model",
+    "unitorch-replace-decorator",
+    "unitorch-serve-fastapi",
+    "unitorch-train-model"
+  ]
+}
+```
+
+Generate, export, and validate from Python when updating this repository:
+
+```bash
+python3 -m unitorch.cli.copilots.skills install all --folder ./skills --force true
+python3 -m unitorch.cli.copilots.skills validate --folder ./skills
 ```
 
 ## When To Use
 
-- Discover registered unitorch models, processors, tasks, writers, and services.
+- Discover registered UniTorch models, processors, tasks, writers, and services.
 - Invoke small agent-facing utilities through `unitorch-copilot-cli`.
+- Install the packaged root `skills/` tree into an agent-local skill folder with the external `skills` npm package.
 
 ## CLI
 
@@ -73,10 +90,14 @@ result = tool.invoke(name="model")
 
 ## Verification Checklist
 
-- Run `unitorch-copilot-cli core/copilot/pkg_infos` after installing unitorch.
+- Run `python3 -m unitorch.cli.copilots.skills validate --folder ./skills` after generation.
 - Confirm the parent index lists every generated child skill.
+- Confirm the root `skills/` package contains `skills/unitorch-copilot-tools/SKILL.md` and child `SKILL.md` files before installing it elsewhere.
 
 ## Common Pitfalls
 
-- Use the installed package and CLI for normal workflows.
-- Install unitorch and any extension packages before discovery.
+- Generate into `skills/` so the generated copilot skill sits beside the hand-written root skills.
+- Use `npx skills add fuliucansheng/unitorch` only through the external open-agent skills ecosystem; this repository does not publish or alias that installer.
+- The external installer copies published skills into an agent-local folder; it does not regenerate this repository's skill markdown.
+- Install UniTorch and any extension packages before generation; do not rely on `PYTHONPATH=src` as the normal path.
+- Keep the checked-in root `skills/` tree in sync when copilot tool metadata or installation guidance changes.

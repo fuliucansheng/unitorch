@@ -1,6 +1,7 @@
 # Copyright (c) FULIUCANSHENG.
 # Licensed under the MIT License.
 
+import functools
 import inspect
 import logging
 from typing import Dict, Optional
@@ -25,6 +26,7 @@ def config_defaults_init(section: str, default_params: Optional[Dict] = None):
         return obj
 
     def decorator(from_config):
+        @functools.wraps(from_config)
         def wrapped(cls, config, **kwargs):
             result = from_config(cls, config, **kwargs)
             if isinstance(result, cls):
@@ -60,6 +62,7 @@ def config_defaults_method(section: str, default_params: Optional[Dict] = None):
         return kwargs
 
     def decorator(func):
+        @functools.wraps(func)
         def wrapped(*args, **kwargs):
             if args and hasattr(args[0], "__unitorch_setting__"):
                 kwargs = _resolve_kwargs(

@@ -108,3 +108,72 @@ def test_base_vllm_vl_model_accepts_object_prompt_and_image_inputs():
     assert model.llm.prompts[0]["prompt"] == "describe"
     assert model.llm.prompts[0]["multi_modal_data"]["image"] is image
     assert outputs == [[[1]]]
+
+
+def test_tensor_batch_mixin_subclass_preservation_and_ops():
+    from unitorch.cli.models.modeling_utils import TensorOutputs
+
+    @dataclass
+    class ScoreOutputs(TensorOutputs):
+        logits: torch.Tensor
+
+    first = ScoreOutputs(logits=torch.tensor([[1.0, 2.0]]))
+    second = ScoreOutputs(logits=torch.tensor([[3.0, 4.0]]))
+
+    unioned = ScoreOutputs.union(first, second, dim=0)
+    assert isinstance(unioned, ScoreOutputs)
+    assert torch.equal(unioned.logits, torch.tensor([[1.0, 2.0], [3.0, 4.0]]))
+
+    stacked = ScoreOutputs.stack(first, second, dim=0)
+    assert isinstance(stacked, ScoreOutputs)
+    assert stacked.logits.shape == (2, 1, 2)
+
+    copied_cpu = first.cpu(inplace=False)
+    assert isinstance(copied_cpu, ScoreOutputs)
+    assert torch.equal(copied_cpu.logits, first.logits)
+
+    inp = TensorInputs(a=torch.tensor([1, 2]))
+    inp.add({"b": torch.tensor([3, 4])})
+    assert "b" in inp.dict()
+    with pytest.raises(ValueError):
+        inp.add({"a": torch.tensor([5, 6])})
+
+
+def test_tensor_seq_and_mix_mixins():
+    from unitorch.cli.models.modeling_utils import (
+        TensorMixInputs,
+        TensorSeqInputs,
+    )
+
+    seq1 = TensorSeqInputs(ids=[torch.tensor([1, 2])])
+    seq2 = TensorSeqInputs(ids=[torch.tensor([3, 4, 5])])
+    unioned = TensorSeqInputs.union(seq1, seq2)
+    assert isinstance(unioned, TensorSeqInputs)
+    assert len(unioned.ids) == 2
+
+    stacked = TensorSeqInputs.stack(seq1, seq2)
+    assert isinstance(stacked, TensorSeqInputs)
+    assert len(stacked.ids) == 2
+
+    seq_cpu = seq1.cpu(inplace=False)
+    assert isinstance(seq_cpu, TensorSeqInputs)
+    with pytest.raises(ValueError):
+        seq1.add({"ids": [torch.tensor([9])]})
+
+    mix1 = TensorMixInputs(
+        dict_of_tensors={"x": torch.tensor([1.0, 2.0])},
+        dict_of_list_tensors={"seq": [torch.tensor([1])]},
+        dict_of_objects={"meta": "a"},
+    )
+    mix2 = TensorMixInputs(
+        dict_of_tensors={"x": torch.tensor([3.0, 4.0])},
+        dict_of_list_tensors={"seq": [torch.tensor([2])]},
+        dict_of_objects={"meta": "b"},
+    )
+    mix_union = TensorMixInputs.union(mix1, mix2)
+    assert isinstance(mix_union, TensorMixInputs)
+    assert torch.equal(mix_union.dict()["x"], torch.tensor([1.0, 2.0, 3.0, 4.0]))
+    assert mix_union.dict()["meta"] == ["a", "b"]
+
+    mix_cpu = mix1.cpu(inplace=False)
+    assert isinstance(mix_cpu, TensorMixInputs)

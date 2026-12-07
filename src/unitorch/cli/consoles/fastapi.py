@@ -8,7 +8,6 @@ import asyncio
 import inspect
 import signal
 import shutil
-import tempfile
 import subprocess
 import sys
 import logging
@@ -16,7 +15,9 @@ import time
 import urllib.error
 import urllib.request
 import hashlib
+import unitorch
 import unitorch.cli
+from unitorch.cli.consoles._runner import parse_cli_params
 from unitorch.cli import Config
 from unitorch.cli import (
     import_library,
@@ -29,7 +30,7 @@ _DAEMON_WORKER_ENV = "_UNITORCH_FASTAPI_DAEMON_WORKER"
 
 
 def _tmp_path(filename):
-    return os.path.join(tempfile.gettempdir(), filename)
+    return os.path.join(unitorch.get_temp_dir(), filename)
 
 
 def _pid_file(name):
@@ -360,15 +361,7 @@ def fastapi(fastapi_action_or_config: str, config_path: str = None, **kwargs):
 
     config_path = cached_path(config_path)
 
-    params = []
-    for k, v in kwargs.items():
-        if k.count("@") > 0:
-            k0 = k.split("@")[0]
-            k1 = "@".join(k.split("@")[1:])
-        else:
-            k0 = "core/cli"
-            k1 = k
-        params.append((k0, k1, v))
+    params = parse_cli_params(kwargs)
 
     if os.environ.get(_DAEMON_WORKER_ENV):
         config = Config(config_path, params=params)

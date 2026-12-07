@@ -2,39 +2,31 @@
 # Licensed under the MIT License.
 
 import os
-import re
-import warnings
 import logging
 import torch
 import torch.nn as nn
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
-from megatron.core import mpu
+from typing import Any, Dict, List, Optional, Union
 from megatron.core import dist_checkpointing
-from unitorch.utils import (
-    replace,
-    load_weight,
-    is_diffusers_available,
-)
 from unitorch.models import CheckpointMixin
 
 
 class MegatronCheckpointMixin(CheckpointMixin):
     checkpoint_name = "common.pt"
 
-    modules_to_save_checkpoints = []
+    modules_to_save_checkpoints: List[str] = []
 
     def save_checkpoint(
         self,
         ckpt_dir: str,
-        weight_name: str = None,
+        weight_name: Optional[str] = None,
         **kwargs,
     ):
         """
-        Save the model's current state as a checkpoint.
+        Save the model's current state as a Megatron distributed checkpoint.
 
         Args:
             ckpt_dir (str): Directory path to save the checkpoint.
-            weight_name (str): Name of the weight file.
+            weight_name (str, optional): Name of the weight file marker.
 
         Returns:
             None
@@ -61,11 +53,11 @@ class MegatronCheckpointMixin(CheckpointMixin):
         **kwargs,
     ):
         """
-        Load model weights from a checkpoint.
+        Load model weights from a Megatron distributed checkpoint.
 
         Args:
             ckpt_dir (str): Directory path of the checkpoint.
-            weight_name (str): Name of the weight file.
+            weight_name (str, optional): Name of the weight file marker.
 
         Returns:
             None
@@ -89,11 +81,32 @@ class MegatronCheckpointMixin(CheckpointMixin):
             f"{type(self).__name__} model load weight from checkpoint {ckpt_dir}"
         )
 
+    def from_pretrained(
+        self,
+        weight_path: Optional[Union[str, List[str]]] = None,
+        state_dict: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]] = None,
+        replace_keys: Optional[Dict[str, str]] = None,
+        prefix_keys: Optional[Dict[str, str]] = None,
+        **kwargs,
+    ):
+        """
+        Load converted ``.pt`` / ``.safetensors`` pretrained weights for finetuning.
+
+        Delegates to :meth:`CheckpointMixin.from_pretrained` so Megatron models
+        can initialize from standard weight files before distributed training.
+        """
+        return super().from_pretrained(
+            weight_path=weight_path,
+            state_dict=state_dict,
+            replace_keys=replace_keys,
+            prefix_keys=prefix_keys,
+            **kwargs,
+        )
+
 
 class GenericMegatronModel(nn.Module, MegatronCheckpointMixin):
     def __init__(self):
         super().__init__()
-        pass
 
     def _init_weights(self, module):
         """

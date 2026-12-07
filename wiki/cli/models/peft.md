@@ -55,41 +55,6 @@ LoRA configs alongside the four full-transformer configs.
 
 ::: unitorch.cli.models.peft.modeling_llama.LlamaLoraForGeneration
 
-## LlavaMistralClipLoraForClassification
-
-!!! tip
-    **`core/model/classification/peft/lora/llava/mistral_clip`** is the section for configuration of LlavaMistralClipLoraForClassification.
-
-::: unitorch.cli.models.peft.modeling_llava.LlavaMistralClipLoraForClassification
-
-## LlavaMistralClipLoraForGeneration
-
-!!! tip
-    **`core/model/generation/peft/lora/llava/mistral_clip`** is the section for configuration of LlavaMistralClipLoraForGeneration.
-
-::: unitorch.cli.models.peft.modeling_llava.LlavaMistralClipLoraForGeneration
-
-## LlavaLlamaSiglipLoraForGeneration
-
-!!! tip
-    **`core/model/generation/peft/lora/llava/llama_siglip`** is the section for configuration of LlavaLlamaSiglipLoraForGeneration.
-
-::: unitorch.cli.models.peft.modeling_llava.LlavaLlamaSiglipLoraForGeneration
-
-## MistralLoraForClassification
-
-!!! tip
-    **`core/model/classification/peft/lora/mistral`** is the section for configuration of MistralLoraForClassification.
-
-::: unitorch.cli.models.peft.modeling_mistral.MistralLoraForClassification
-
-## MistralLoraForGeneration
-
-!!! tip
-    **`core/model/generation/peft/lora/mistral`** is the section for configuration of MistralLoraForGeneration.
-
-::: unitorch.cli.models.peft.modeling_mistral.MistralLoraForGeneration
-
 ## QWen3LoraForGeneration
 
 !!! tip
@@ -108,6 +73,10 @@ LoRA configs alongside the four full-transformer configs.
 
 !!! tip
     **`core/model/generation/peft/grpo/lora/qwen3`** is the section for configuration of QWen3GRPOLoraForGeneration.
+
+GRPO finetuning runs directly with `core/task/supervised` or `core/task/deepspeed/supervised`.
+Set `use_separate_sampler = True` to enable online rollout sampling in a dedicated
+`multiprocessing` (`spawn`) worker process (see `src/unitorch/cli/configs/generation/qwen.grpo.online.lora.ini`).
 
 ::: unitorch.cli.models.peft.modeling_qwen.QWen3GRPOLoraForGeneration
 

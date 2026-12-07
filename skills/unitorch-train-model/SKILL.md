@@ -163,7 +163,7 @@ Check these points before launching a long run:
 Run a single-process smoke test first:
 
 ```bash
-unitorch-train cli/configs/generation/bart.ini \
+unitorch-train cli/configs/generation/qwen.lora.ini \
   --cache_dir=/tmp/unitorch-train-smoke \
   --"core/task/supervised@epochs"=1 \
   --"core/task/supervised@log_freq"=1 \

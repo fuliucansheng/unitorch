@@ -2,15 +2,19 @@
 
 ## CheckpointMixin
 
-::: unitorch.models.CheckpointMixin
+::: unitorch.models.base.CheckpointMixin
 
 ## GenericModel
 
-::: unitorch.models.GenericModel
+::: unitorch.models.base.GenericModel
 
 ## HfTextGenerationProcessor
 
 ::: unitorch.models.HfTextGenerationProcessor
+
+## HfLlmProcessor
+
+::: unitorch.models.HfLlmProcessor
 
 ## HfTextClassificationProcessor
 
@@ -23,3 +27,7 @@
 ## ExponentialMovingAverage
 
 ::: unitorch.models.ExponentialMovingAverage
+
+## MegatronCheckpointMixin
+
+::: unitorch.models.megatron.MegatronCheckpointMixin

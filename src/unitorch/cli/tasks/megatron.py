@@ -39,6 +39,12 @@ from unitorch.cli.tasks.supervised import collate_fn
 import unitorch.cli.wandb as wandb
 
 
+def _dist_barrier() -> None:
+    """Safely invoke ``torch.distributed.barrier()`` only when distributed is initialized."""
+    if dist.is_available() and dist.is_initialized():
+        dist.barrier()
+
+
 def _get_batch_on_cp_rank(batch: Dict[str, Any]) -> Dict[str, Any]:
     """Slice *batch* tensors to only the tokens owned by the current context-parallel rank.
 
@@ -76,13 +82,15 @@ def _prepare_batch(inputs, targets) -> Dict[str, Any]:
     and apply context-parallel sequence slicing.
     """
     data = [inputs, targets]
-    dist.broadcast_object_list(
-        data,
-        src=mpu.get_tensor_model_parallel_src_rank(),
-        group=mpu.get_tensor_model_parallel_group(),
-    )
+    if dist.is_available() and dist.is_initialized() and mpu.get_tensor_model_parallel_world_size() > 1:
+        dist.broadcast_object_list(
+            data,
+            src=mpu.get_tensor_model_parallel_src_rank(),
+            group=mpu.get_tensor_model_parallel_group(),
+        )
     batch = {**data[0], **data[1]}
-    batch = {k: v.cuda() if v is not None else v for k, v in batch.items()}
+    if torch.cuda.is_available():
+        batch = {k: v.cuda() if v is not None else v for k, v in batch.items()}
     return _get_batch_on_cp_rank(batch)
 
 
@@ -99,16 +107,17 @@ class MegatronTask:
         seed: int = 1123,  # global random seed for reproducibility
     ):
         set_seed(seed)
-        tensor_parallel.model_parallel_cuda_manual_seed(seed)
+        if torch.cuda.is_available():
+            tensor_parallel.model_parallel_cuda_manual_seed(seed)
         self.config = configure
         self.model = model
         self.datasets = datasets
         self.local_rank = local_rank
 
-        if self.local_rank != -1:
+        if self.local_rank != -1 and torch.cuda.is_available():
             torch.cuda.set_device(self.local_rank)
 
-        if torch.cuda.is_available():
+        if torch.cuda.is_available() and self.model is not None:
             self.model = self.model.cuda()
 
         self.best_score = -np.inf
@@ -133,6 +142,36 @@ class MegatronTask:
             and self.tp_rank == 0
         )
 
+    def _select_pipeline_schedule(self):
+        if self.pp_size == 1:
+            return forward_backward_no_pipelining
+        if self.vp_size is not None and self.vp_size > 1:
+            return forward_backward_pipelining_with_interleaving
+        return forward_backward_pipelining_without_interleaving
+
+    def _make_pipeline_args(self, model, data_iterator):
+        """Wrap model/data_iterator into lists when using interleaved VP schedule."""
+        if self.vp_size is not None and self.vp_size > 1:
+            if not isinstance(model, list):
+                model = [model]
+            if not isinstance(data_iterator, list):
+                data_iterator = [data_iterator] * len(model)
+        return model, data_iterator
+
+    @staticmethod
+    def _forward_step(data_iter, model):
+        inputs, targets = next(data_iter)
+        batch = _prepare_batch(inputs.dict(), targets.dict())
+        outputs = model(**batch)
+        if not isinstance(outputs, LossOutputs):
+            # Non-loss output: return tensor + identity loss_func
+            return outputs, lambda x: (x, x.detach())
+        loss = outputs.loss
+        # CP loss averaging is handled internally by Megatron's forward_step
+        # (it multiplies by cp_world_size after dividing by num_microbatches).
+        # Do NOT manually all_reduce or scale here to avoid double-scaling.
+        return loss.unsqueeze(0), lambda x: (x.squeeze(0), x.detach().squeeze(0))
+
     @classmethod
     @config_defaults_init("core/task/megatron/supervised")
     def from_config(cls, config, **kwargs):
@@ -143,15 +182,20 @@ class MegatronTask:
 
         config.set_default_section("core/task/megatron/supervised")
 
-        mpu.initialize_model_parallel(
-            tensor_model_parallel_size=config.getoption(
+        mp_kwargs: Dict[str, Any] = {
+            "tensor_model_parallel_size": config.getoption(
                 "tensor_model_parallel_size", 1
             ),
-            pipeline_model_parallel_size=config.getoption(
+            "pipeline_model_parallel_size": config.getoption(
                 "pipeline_model_parallel_size", 1
             ),
-            context_parallel_size=config.getoption("context_parallel_size", 1),
-        )
+            "context_parallel_size": config.getoption("context_parallel_size", 1),
+        }
+        vp_size = config.getoption("virtual_pipeline_model_parallel_size", None)
+        if vp_size is not None and int(vp_size) > 1:
+            mp_kwargs["virtual_pipeline_model_parallel_size"] = int(vp_size)
+
+        mpu.initialize_model_parallel(**mp_kwargs)
 
         model = config.getoption("model", None)
         dataset = config.getoption("dataset", None)
@@ -172,8 +216,8 @@ class MegatronTask:
     def train(
         self,
         optim: str,  # registered optimizer name
-        loss_fn: str,  # registered loss function name
-        score_fn: str,  # registered scoring function name
+        loss_fn: Optional[str] = None,  # registered loss function name
+        score_fn: Optional[str] = None,  # registered scoring function name
         monitor_fns: Optional[
             Union[str, List[str]]
         ] = None,  # extra metrics logged at checkpoints
@@ -203,6 +247,8 @@ class MegatronTask:
         if score_fn is not None:
             score_fn = init_registered_module(score_fn, self.config, registered_score)
         if monitor_fns is not None:
+            if isinstance(monitor_fns, str):
+                monitor_fns = [monitor_fns]
             monitor_fns = [
                 init_registered_module(fn, self.config, registered_score)
                 for fn in monitor_fns
@@ -278,25 +324,32 @@ class MegatronTask:
                 collate_fn=collate_fn,
             )
         )
-        iter_dev = iter(
-            DataLoader(
-                dataset_dev,
-                sampler=None,
-                batch_size=dev_batch_size,
-                shuffle=False,
-                pin_memory=pin_memory,
-                num_workers=num_workers,
-                collate_fn=collate_fn,
+        iter_dev = (
+            iter(
+                DataLoader(
+                    dataset_dev,
+                    sampler=None,
+                    batch_size=dev_batch_size,
+                    shuffle=False,
+                    pin_memory=pin_memory,
+                    num_workers=num_workers,
+                    collate_fn=collate_fn,
+                )
             )
+            if dataset_dev is not None
+            else None
         )
 
         if scheduler is not None:
-            num_training_steps = int(
-                epochs
-                * num_training_samples
-                // train_batch_size
-                // max(1, self.dp_size)
-                // grad_acc_step
+            num_training_steps = max(
+                1,
+                int(
+                    epochs
+                    * num_training_samples
+                    // max(1, train_batch_size)
+                    // max(1, self.dp_size)
+                    // max(1, grad_acc_step)
+                ),
             )
             scheduler = init_registered_module(
                 scheduler,
@@ -306,47 +359,24 @@ class MegatronTask:
                 num_training_steps=num_training_steps,
             )
 
-        # Select pipeline schedule based on parallelism configuration.
-        # Interleaved VP requires model and data_iterator as lists (one per virtual chunk).
-        if self.pp_size == 1:
-            forward_backward_pipeline = forward_backward_no_pipelining
-        elif self.vp_size is not None:
-            forward_backward_pipeline = forward_backward_pipelining_with_interleaving
-        else:
-            forward_backward_pipeline = forward_backward_pipelining_without_interleaving
+        forward_backward_pipeline = self._select_pipeline_schedule()
 
-        def _make_pipeline_args(model, data_iterator):
-            """Wrap model/data_iterator into lists when using interleaved VP schedule."""
-            if self.vp_size is not None:
-                if not isinstance(model, list):
-                    model = [model]
-                if not isinstance(data_iterator, list):
-                    data_iterator = [data_iterator] * len(model)
-            return model, data_iterator
+        num_train_steps = num_training_samples // max(1, train_batch_size) // max(1, self.dp_size)
+        num_dev_steps = (
+            num_dev_samples // max(1, dev_batch_size) // max(1, self.dp_size)
+            if dataset_dev is not None
+            else 0
+        )
 
-        def _forward_step(data_iter, model):
-            inputs, targets = next(data_iter)
-            batch = _prepare_batch(inputs.dict(), targets.dict())
-            outputs = model(**batch)
-            if not isinstance(outputs, LossOutputs):
-                # Non-loss output: return tensor + identity loss_func
-                return outputs, lambda x: (x, x.detach())
-            loss = outputs.loss
-            # CP loss averaging is handled internally by Megatron's forward_step
-            # (it multiplies by cp_world_size after dividing by num_microbatches).
-            # Do NOT manually all_reduce or scale here to avoid double-scaling.
-            return loss.unsqueeze(0), lambda x: (x.squeeze(0), x.detach().squeeze(0))
-
-        num_train_steps = num_training_samples // train_batch_size // self.dp_size
-        num_dev_steps = num_dev_samples // dev_batch_size // self.dp_size
-
-        def _run_eval():
+        def _run_eval() -> Optional[float]:
+            if iter_dev is None or num_dev_steps <= 0:
+                return None
             self.model.eval()
             dev_loss = 0.0
-            _model, _iter_dev = _make_pipeline_args(self.model, iter_dev)
+            _model, _iter_dev = self._make_pipeline_args(self.model, iter_dev)
             for _ in range(num_dev_steps):
                 loss_list = forward_backward_pipeline(
-                    forward_step_func=_forward_step,
+                    forward_step_func=self._forward_step,
                     data_iterator=_iter_dev,
                     model=_model,
                     num_microbatches=grad_acc_step,
@@ -366,12 +396,13 @@ class MegatronTask:
         def _save_checkpoint(epoch, step):
             base_model = getattr(self.model, "module", self.model)
             dev_loss = _run_eval()
-            if -dev_loss > self.best_score:
+            if dev_loss is None or -dev_loss > self.best_score:
                 base_model.save_checkpoint(
                     ckpt_dir=os.path.join(to_ckpt_dir, "pytorch_model"),
                     weight_name="common.pt",
                 )
-                self.best_score = -dev_loss
+                if dev_loss is not None:
+                    self.best_score = -dev_loss
             base_model.save_checkpoint(
                 ckpt_dir=os.path.join(to_ckpt_dir, "pytorch_model_latest"),
                 weight_name="common.pt",
@@ -387,7 +418,8 @@ class MegatronTask:
         dev_epoch = 0
 
         for e in range(epochs):
-            torch.cuda.empty_cache()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             if e < global_epoch:
                 continue
 
@@ -401,9 +433,9 @@ class MegatronTask:
             for step in range(num_train_steps):
                 step = step + global_step
 
-                _model, _iter_train = _make_pipeline_args(self.model, iter_train)
+                _model, _iter_train = self._make_pipeline_args(self.model, iter_train)
                 loss_list = forward_backward_pipeline(
-                    forward_step_func=_forward_step,
+                    forward_step_func=self._forward_step,
                     data_iterator=_iter_train,
                     model=_model,
                     num_microbatches=grad_acc_step,
@@ -429,26 +461,111 @@ class MegatronTask:
 
                 if (step + 1) % log_freq == 0 and self._is_primary_rank:
                     avg_loss = log_loss / log_freq
-                    logging.info("epoch %d step %d: train/loss=%.6f", e, step, avg_loss)
+                    log_payload: Dict[str, Any] = {
+                        "epoch": e,
+                        "step": step,
+                        "train/loss": avg_loss,
+                    }
+                    if scheduler is not None and hasattr(scheduler, "get_last_lr"):
+                        last_lrs = scheduler.get_last_lr()
+                        if last_lrs:
+                            lr = float(last_lrs[0])
+                            log_payload["train/lr"] = lr
+                            logging.info(
+                                "epoch %d step %d: train/loss=%.6f lr=%.6e",
+                                e,
+                                step,
+                                avg_loss,
+                                lr,
+                            )
+                        else:
+                            logging.info(
+                                "epoch %d step %d: train/loss=%.6f", e, step, avg_loss
+                            )
+                    else:
+                        logging.info(
+                            "epoch %d step %d: train/loss=%.6f", e, step, avg_loss
+                        )
                     if wandb.is_available():
-                        wandb.log({"epoch": e, "step": step, "train/loss": avg_loss})
+                        wandb.log(log_payload)
                     log_loss = 0.0
 
                 if (step + 1) % ckpt_freq == 0:
-                    dist.barrier()
-                    if hasattr(dataset_dev, "set_epoch"):
+                    _dist_barrier()
+                    if dataset_dev is not None and hasattr(dataset_dev, "set_epoch"):
                         dataset_dev.set_epoch(dev_epoch)
                     dev_epoch += 1
                     _save_checkpoint(e, step + 1)
-                    dist.barrier()
+                    _dist_barrier()
 
             log_loss = 0.0
-            dist.barrier()
+            _dist_barrier()
 
-            if hasattr(dataset_dev, "set_epoch"):
+            if dataset_dev is not None and hasattr(dataset_dev, "set_epoch"):
                 dataset_dev.set_epoch(dev_epoch)
             dev_epoch += 1
             _save_checkpoint(e + 1, 0)
 
-            dist.barrier()
+            _dist_barrier()
             global_step = 0
+
+    @config_defaults_method("core/task/megatron/supervised")
+    @torch.no_grad()
+    def eval(
+        self,
+        from_ckpt_dir: str = "./from_ckpt",
+        dev_batch_size: int = 128,
+        pin_memory: bool = True,
+        num_workers: int = 4,
+        grad_acc_step: int = 1,
+        num_dev_samples: int = 10000,
+        seq_length: Optional[int] = None,
+    ) -> Optional[float]:
+        """Evaluate a Megatron model on the ``dev`` (or ``test``) split."""
+        if os.path.exists(from_ckpt_dir):
+            self.model.from_checkpoint(from_ckpt_dir)
+
+        dataset_eval = self.datasets.get("dev") or self.datasets.get("test")
+        if dataset_eval is None:
+            logging.warning("MegatronTask.eval: no 'dev' or 'test' dataset split found.")
+            return None
+
+        iter_eval = iter(
+            DataLoader(
+                dataset_eval,
+                sampler=None,
+                batch_size=dev_batch_size,
+                shuffle=False,
+                pin_memory=pin_memory,
+                num_workers=num_workers,
+                collate_fn=collate_fn,
+            )
+        )
+        forward_backward_pipeline = self._select_pipeline_schedule()
+        num_eval_steps = max(
+            1, num_dev_samples // max(1, dev_batch_size) // max(1, self.dp_size)
+        )
+
+        self.model.eval()
+        eval_loss = 0.0
+        _model, _iter_eval = self._make_pipeline_args(self.model, iter_eval)
+        for _ in range(num_eval_steps):
+            loss_list = forward_backward_pipeline(
+                forward_step_func=self._forward_step,
+                data_iterator=_iter_eval,
+                model=_model,
+                num_microbatches=grad_acc_step,
+                seq_length=seq_length,
+                micro_batch_size=dev_batch_size,
+                forward_only=True,
+            )
+            if self.is_pp_last_rank:
+                eval_loss += loss_list[0].item() / num_eval_steps
+
+        if self._is_primary_rank:
+            logging.info("eval/loss: %.6f", eval_loss)
+            if wandb.is_available():
+                wandb.log({"eval/loss": eval_loss})
+
+        _dist_barrier()
+        return eval_loss

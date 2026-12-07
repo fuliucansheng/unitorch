@@ -19,4 +19,6 @@
 !!! tip
     **`core/task/megatron/supervised`** is the section for configuration of MegatronTask.
 
+Supports distributed training (`unitorch-train`) and evaluation (`unitorch-eval`) with TP, PP, optional interleaved VP (`virtual_pipeline_model_parallel_size`), CP, and optional `dev` splits.
+
 ::: unitorch.cli.tasks.megatron.MegatronTask

@@ -8,8 +8,6 @@ from unitorch.utils import is_diffusers_available
 import unitorch.cli.models.peft.modeling_clip
 import unitorch.cli.models.peft.modeling_gemma
 import unitorch.cli.models.peft.modeling_llama
-import unitorch.cli.models.peft.modeling_llava
-import unitorch.cli.models.peft.modeling_mistral
 import unitorch.cli.models.peft.modeling_qwen
 import unitorch.cli.models.peft.modeling_qwen_vl
 
