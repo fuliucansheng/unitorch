@@ -2,7 +2,7 @@
 # Licensed under the MIT License.
 
 import torch
-from typing import List, Optional, Union
+from typing import Any, Callable, List, Optional, Union
 from torch import autocast
 from unitorch.utils import pop_value, nested_dict_value, is_bfloat16_available
 from unitorch.models.peft import (
@@ -335,7 +335,7 @@ class QWen3DPOLoraForGeneration(_QWen3DPOLoraForGeneration):
     "core/model/generation/peft/grpo/lora/qwen3", generation_model_decorator
 )
 class QWen3GRPOLoraForGeneration(_QWen3GRPOLoraForGeneration):
-    """QWen3GRPOLora model for generation tasks."""
+    """QWen3GRPOLora model for generation tasks with optional separate-process GRPO sampling."""
 
     def __init__(
         self,
@@ -346,6 +346,19 @@ class QWen3GRPOLoraForGeneration(_QWen3GRPOLoraForGeneration):
         fan_in_fan_out: Optional[bool] = True,
         target_modules: Optional[Union[List[str], str]] = ["q_proj", "v_proj"],
         gradient_checkpointing: Optional[bool] = False,
+        kl_coef: float = 0.02,
+        clip_eps: float = 0.2,
+        use_separate_sampler: bool = False,
+        num_generations: int = 4,
+        sampler_device: Optional[str] = None,
+        sampler_sync_steps: int = 1,
+        sampler_timeout: float = 300.0,
+        reward_fn: Optional[Union[str, Callable]] = None,
+        max_gen_seq_length: int = 128,
+        temperature: float = 1.0,
+        top_p: float = 1.0,
+        top_k: int = 50,
+        do_sample: bool = True,
     ):
         super().__init__(
             config_path=config_path,
@@ -355,6 +368,19 @@ class QWen3GRPOLoraForGeneration(_QWen3GRPOLoraForGeneration):
             fan_in_fan_out=fan_in_fan_out,
             target_modules=target_modules,
             gradient_checkpointing=gradient_checkpointing,
+            kl_coef=kl_coef,
+            clip_eps=clip_eps,
+            use_separate_sampler=use_separate_sampler,
+            num_generations=num_generations,
+            sampler_device=sampler_device,
+            sampler_sync_steps=sampler_sync_steps,
+            sampler_timeout=sampler_timeout,
+            reward_fn=reward_fn,
+            max_gen_seq_length=max_gen_seq_length,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            do_sample=do_sample,
         )
 
     @classmethod
@@ -376,6 +402,19 @@ class QWen3GRPOLoraForGeneration(_QWen3GRPOLoraForGeneration):
         target_modules = config.getoption("target_modules", ["q_proj", "v_proj"])
 
         gradient_checkpointing = config.getoption("gradient_checkpointing", False)
+        kl_coef = config.getoption("kl_coef", 0.02)
+        clip_eps = config.getoption("clip_eps", 0.2)
+        use_separate_sampler = config.getoption("use_separate_sampler", False)
+        num_generations = config.getoption("num_generations", 4)
+        sampler_device = config.getoption("sampler_device", None)
+        sampler_sync_steps = config.getoption("sampler_sync_steps", 1)
+        sampler_timeout = config.getoption("sampler_timeout", 300.0)
+        reward_fn = config.getoption("reward_fn", None)
+        max_gen_seq_length = config.getoption("max_gen_seq_length", 128)
+        temperature = config.getoption("temperature", 1.0)
+        top_p = config.getoption("top_p", 1.0)
+        top_k = config.getoption("top_k", 50)
+        do_sample = config.getoption("do_sample", True)
 
         inst = cls(
             config_path,
@@ -385,6 +424,19 @@ class QWen3GRPOLoraForGeneration(_QWen3GRPOLoraForGeneration):
             fan_in_fan_out=fan_in_fan_out,
             target_modules=target_modules,
             gradient_checkpointing=gradient_checkpointing,
+            kl_coef=kl_coef,
+            clip_eps=clip_eps,
+            use_separate_sampler=use_separate_sampler,
+            num_generations=num_generations,
+            sampler_device=sampler_device,
+            sampler_sync_steps=sampler_sync_steps,
+            sampler_timeout=sampler_timeout,
+            reward_fn=reward_fn,
+            max_gen_seq_length=max_gen_seq_length,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            do_sample=do_sample,
         )
 
         weight_path = []
@@ -418,10 +470,13 @@ class QWen3GRPOLoraForGeneration(_QWen3GRPOLoraForGeneration):
     def forward(
         self,
         input_ids: torch.Tensor,
-        sampled_ids: torch.Tensor,
-        sampled_rewards: torch.Tensor,
+        sampled_ids: Optional[torch.Tensor] = None,
+        sampled_rewards: Optional[torch.Tensor] = None,
         attention_mask: Optional[torch.Tensor] = None,
         sampled_attention_mask: Optional[torch.Tensor] = None,
+        old_logprobs: Optional[torch.Tensor] = None,
+        reference_ids: Optional[torch.Tensor] = None,
+        **reward_kwargs,
     ):
         loss = super().forward(
             input_ids=input_ids,
@@ -429,6 +484,9 @@ class QWen3GRPOLoraForGeneration(_QWen3GRPOLoraForGeneration):
             sampled_rewards=sampled_rewards,
             attention_mask=attention_mask,
             sampled_attention_mask=sampled_attention_mask,
+            old_logprobs=old_logprobs,
+            reference_ids=reference_ids,
+            **reward_kwargs,
         )
         return LossOutputs(loss=loss)
 

@@ -1,8 +1,8 @@
 ---
 name: "unitorch-copilot-tools-core-copilot-pkg_infos"
-description: "Use when an agent needs to invoke the core/copilot/pkg_infos unitorch copilot tool: list registered unitorch packages and copilot tools from the installed package."
+description: "Use when an agent needs to invoke the core/copilot/pkg_infos unitorch copilot tool: List registered unitorch packages and copilot tools."
 version: "0.0.2.1"
-author: "FULIUCANSHENG"
+author: "fuliucansheng@gmail.com"
 license: "MIT"
 metadata:
   hermes:

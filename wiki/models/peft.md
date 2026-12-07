@@ -40,26 +40,6 @@ See the [FLUX.2 guide](../guides/flux2_finetuning.md) for native checkpoint keys
 
 ::: unitorch.models.peft.LlamaLoraForGeneration
 
-## LlavaMistralClipLoraForClassification
-
-::: unitorch.models.peft.LlavaMistralClipLoraForClassification
-
-## LlavaMistralClipLoraForGeneration
-
-::: unitorch.models.peft.LlavaMistralClipLoraForGeneration
-
-## LlavaLlamaSiglipLoraForGeneration
-
-::: unitorch.models.peft.LlavaLlamaSiglipLoraForGeneration
-
-## MistralLoraForClassification
-
-::: unitorch.models.peft.MistralLoraForClassification
-
-## MistralLoraForGeneration
-
-::: unitorch.models.peft.MistralLoraForGeneration
-
 ## QWen3LoraForGeneration
 
 ::: unitorch.models.peft.QWen3LoraForGeneration
@@ -67,6 +47,17 @@ See the [FLUX.2 guide](../guides/flux2_finetuning.md) for native checkpoint keys
 ## QWen3DPOLoraForGeneration
 
 ::: unitorch.models.peft.QWen3DPOLoraForGeneration
+
+## GRPO Utilities & Separate-Process Sampler
+
+GRPO is implemented as a model finetuning method under `unitorch.models.peft`
+(composing with `core/task/supervised` and `core/task/deepspeed/supervised`).
+
+::: unitorch.models.peft.grpo.compute_grpo_loss
+
+::: unitorch.models.peft.grpo.resolve_reward_fn
+
+::: unitorch.models.peft.grpo.SeparateProcessGRPOSampler
 
 ## QWen3GRPOLoraForGeneration
 

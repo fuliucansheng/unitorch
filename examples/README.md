@@ -1,139 +1,114 @@
 # Examples
 
-This directory contains ready-to-use configuration files and scripts for training, evaluation, inference, serving, and model conversion with unitorch.
+This directory contains ready-to-use configuration files and examples for training, evaluation, inference, serving, and model conversion with unitorch.
 
 ## Directory Structure
 
-```
-src/unitorch/cli/
-├── configs/            # Task-specific training/inference configs
-│   ├── caption/        # Image captioning
-│   ├── classification/ # Text & image classification
-│   ├── deepspeed/      # DeepSpeed optimizer configs
-│   ├── detection/      # Object detection
-│   ├── diffusion/      # Image & video generation (Diffusers)
-│   ├── fastapis/       # FastAPI model server configs
-│   ├── generation/     # Text generation (LLM / seq2seq)
-│   ├── pretrain/       # Pretraining (CLIP, VAE)
-│   ├── segmentation/   # Image segmentation
-│   ├── services/       # Background file-serving services
-│   └── clip-interrogator.ini
+```text
+src/unitorch/cli/configs/
+├── classification/     # Text, image, and multimodal classification
+├── deepspeed/          # DeepSpeed optimizer configs
+├── detection/          # Open-vocabulary object detection
+├── diffusion/          # Image & video generation/editing (FLUX.2, FLUX.3, QWenImage, Wan, Lucy)
+├── fastapis/           # Focused FastAPI model server configs
+├── fastapis.ini        # Multi-service FastAPI model server config
+├── generation/         # Causal LM and VLM generation (QWen3, Gemma 4, LLaMA)
+├── pretrain/           # Pretraining (CLIP, VAE)
+├── segmentation/       # Image segmentation & background removal
+├── servers/            # Lightweight HTTP / zip file-serving configs
+└── clip-interrogator.ini
 
 examples/
-├── deepseek-moe-16b/
+├── configs/
+│   ├── deepspeed/      # FLUX.2 ZeRO-3 CPU offload config
+│   └── diffusion/      # Portable FLUX.2 dev & klein-4b text2image/editing configs
+└── deepseek-moe-16b/   # Megatron-Core DeepSeek-MoE-16B config & weight conversion
 ```
 
 ---
 
-## configs/
+## `src/unitorch/cli/configs/`
 
-### caption/
-
-| File | Model | Task |
-|------|-------|------|
-| `blip.ini` | BLIP | Image captioning |
-
-```bash
-unitorch-train configs/caption/blip.ini --train_file train.tsv --dev_file dev.tsv
-```
-
-TSV columns: `image`, `text`
-
----
-
-### classification/
-
-Text and image classification configs. All use `core/task/supervised`.
+### `classification/`
 
 | File | Model | Input |
 |------|-------|-------|
-| `bert.ini` | BERT | text |
 | `roberta.ini` | RoBERTa | text |
 | `llama.ini` | LLaMA | text |
 | `llama.lora.ini` | LLaMA + LoRA | text |
-| `mistral.ini` | Mistral | text |
-| `mistral.lora.ini` | Mistral + LoRA | text |
 | `clip.ini` | CLIP | text + image |
+| `clip.lora.ini` | CLIP + LoRA | text + image |
 | `text_clip.ini` | CLIP | text only |
 | `image_clip.ini` | CLIP | image only |
 | `swin.ini` | Swin Transformer | image |
 | `dinov2.ini` | DINOv2 | image |
-| `llava_mistral_clip.ini` | LLaVA (Mistral+CLIP) | text + image |
-| `llava_mistral_clip.lora.ini` | LLaVA + LoRA | text + image |
-| `kolors.mps.ini` | Kolors MPS | image |
 
 ```bash
-unitorch-train configs/classification/roberta.ini \
+unitorch-train src/unitorch/cli/configs/classification/roberta.ini \
     --train_file train.tsv --dev_file dev.tsv --test_file test.tsv
 ```
 
-TSV columns: `text`, `label` (or `text`, `image`, `label` for multimodal)
+TSV columns: `text`, `label` (or `text`, `image`, `label` for multimodal).
 
 ---
 
-### generation/
-
-Sequence-to-sequence and autoregressive generation. Includes LoRA, DPO, and GRPO variants.
+### `generation/`
 
 | File | Model | Notes |
 |------|-------|-------|
-| `bart.ini` | BART | seq2seq |
-| `t5.ini` | T5 | seq2seq |
-| `pegasus.ini` | Pegasus | summarization |
-| `xpegasus.ini` | XPegasus | cross-lingual |
-| `mbart.ini` | MBart | multilingual |
+| `gemma.ini` | Gemma 4 | causal LM |
+| `gemma.lora.ini` | Gemma 4 + LoRA | PEFT fine-tuning |
+| `gemma_vl.ini` | Gemma 4-VL | vision-language |
 | `llama.ini` | LLaMA | causal LM |
 | `llama.lora.ini` | LLaMA + LoRA | PEFT fine-tuning |
-| `mistral.ini` | Mistral | causal LM |
-| `mistral.lora.ini` | Mistral + LoRA | PEFT fine-tuning |
 | `qwen.ini` | QWen3 | causal LM |
 | `qwen.lora.ini` | QWen3 + LoRA | PEFT fine-tuning |
 | `qwen.dpo.lora.ini` | QWen3 + DPO LoRA | preference learning |
-| `qwen.grpo.lora.ini` | QWen3 + GRPO LoRA | RL fine-tuning |
+| `qwen.grpo.lora.ini` | QWen3 + GRPO LoRA | RL fine-tuning (offline rollouts) |
+| `qwen.grpo.online.lora.ini` | QWen3 + GRPO LoRA | RL fine-tuning with separate-process online sampler |
+| `megatron.gpt.ini` | Megatron GPT | Megatron-Core distributed finetuning |
+| `qwen.vllm.ini` | QWen3 (vLLM) | high-throughput inference |
 | `qwen_vl.ini` | QWen3-VL | vision-language |
 | `qwen_vl.dpo.lora.ini` | QWen3-VL + DPO LoRA | preference learning |
-| `llava_mistral_clip.ini` | LLaVA (Mistral+CLIP) | vision-language |
-| `llava_mistral_clip.lora.ini` | LLaVA + LoRA | PEFT fine-tuning |
-| `llava_llama_siglip.ini` | LLaVA (LLaMA+SigLIP) | vision-language |
-| `llava_llama_siglip.lora.ini` | LLaVA + LoRA | PEFT fine-tuning |
+| `qwen_vl.vllm.ini` | QWen3-VL (vLLM) | high-throughput inference |
 
 ```bash
-# Standard training
-unitorch-train configs/generation/llama.lora.ini \
+# Single-GPU training
+unitorch-train src/unitorch/cli/configs/generation/qwen.lora.ini \
     --train_file train.tsv --dev_file dev.tsv
 
-# Multi-GPU with torchrun
-torchrun --nproc_per_node 4 \
-    $(which unitorch-train) configs/generation/qwen.lora.ini \
+# Multi-GPU training with torchrun
+torchrun --no_python --nproc_per_node 4 \
+    unitorch-train src/unitorch/cli/configs/generation/qwen.lora.ini \
     --train_file train.tsv --dev_file dev.tsv
 ```
 
-TSV columns: `encode` (input), `decode` (target); DPO adds `win_decode`, `lose_decode`
+TSV columns: `encode` (input), `decode` (target); DPO adds `win_decode`, `lose_decode`.
 
 ---
 
-### diffusion/
+### `diffusion/`
 
-Image and video generation/editing with QWen Image, Flux2, and Wan models.
-Wan example configs default to the unified `wan-v2.2-ti2v-5b` checkpoint for both text-to-video and image-to-video paths.
+Image and video generation/editing with FLUX.2, FLUX.3, QWenImage, Wan (`wan-v2.2-ti2v-5b`), and Lucy.
 
 | Subdirectory | Task | Files |
 |---|---|---|
-| `text2image/` | Text → image | `flux2.ini`, `qwen-image.ini`, `qwen-image.lora.ini` |
-| `editing/` | Image editing | `flux2.ini`, `qwen-image.ini`, `qwen-image.lora.ini` |
+| `text2image/` | Text → image | `flux2.ini`, `flux2.lora.ini`, `flux3.ini`, `flux3.klein-base.e2e.ini`, `flux3.klein-base.lora.ini`, `qwen-image.ini`, `qwen-image.lora.ini` |
+| `editing/` | Image / video editing | `flux2.ini`, `flux2.lora.ini`, `flux3.ini`, `flux3.klein-base.e2e.ini`, `flux3.klein-base.lora.ini`, `lucy.ini`, `lucy.lora.ini`, `qwen-image.ini`, `qwen-image.lora.ini` |
 | `text2video/` | Text → video | `wan.ini`, `wan.lora.ini` |
 | `image2video/` | Image → video | `wan.ini`, `wan.lora.ini` |
 
-```bash
-unitorch-train configs/diffusion/text2image/qwen-image.lora.ini \
-    --train_file train.tsv --dev_file dev.tsv --output_folder ./images
-```
-
-TSV columns: `text` (prompt), `image` (path)
+Portable FLUX.2 dev and klein-4b end-to-end and LoRA configs with relative paths also live under `examples/configs/diffusion/{text2image,editing}/` alongside `examples/configs/deepspeed/flux2.zero3.cpu.json`.
 
 ---
 
-### segmentation/
+### `detection/`
+
+| File | Model | Task |
+|------|-------|------|
+| `grounding_dino.ini` | Grounding DINO | Open-vocabulary object detection |
+
+### `segmentation/`
 
 | File | Model | Task |
 |------|-------|------|
@@ -141,56 +116,35 @@ TSV columns: `text` (prompt), `image` (path)
 | `mask2former.ini` | Mask2Former | Panoptic segmentation |
 | `bria.ini` | BRIA | Background removal |
 
----
-
-### detection/
-
-| File | Model | Task |
-|------|-------|------|
-| `detr.ini` | DETR | Object detection |
-| `grounding_dino.ini` | Grounding DINO | Open-vocabulary detection |
-
----
-
-### pretrain/
+### `pretrain/`
 
 | File | Model | Task |
 |------|-------|------|
 | `clip.ini` | CLIP | Contrastive image-text pretraining |
 | `vae.ini` | VAE | Variational autoencoder pretraining |
 
----
+### `fastapis/` & `servers/`
 
-### clip-interrogator.ini
-
-Run the CLIP Interrogator script to generate positive and negative prompts from images.
-
-```bash
-unitorch-launch configs/clip-interrogator.ini \
-    --data_file data.tsv --image_col image --label_col label
-```
-
-TSV columns: `image` (path), `label` (0/1 binary relevance)
-
----
-
-## fastapis/
-
-FastAPI model server configs launched with `unitorch-fastapi`.
+| File | Purpose |
+|------|---------|
+| `fastapis.ini` | Combined FastAPI server (Gemma 4, QWen3, FLUX.2, Wan, Lucy) |
+| `fastapis/clip.ini` | CLIP classification/matching FastAPI service |
+| `fastapis/flux2.ini` | FLUX.2 text2image/editing FastAPI service |
+| `fastapis/gemma.ini` | Gemma 4 / Gemma 4-VL FastAPI service |
+| `fastapis/lucy.ini` | Lucy video editing FastAPI service |
+| `fastapis/wan.ini` | Wan text2video/image2video FastAPI service |
+| `servers/http_files.ini` | Static HTTP file server |
+| `servers/zip_files.ini`, `servers/zip_files.v2.ini`, `servers/zip_saver.ini` | Zip archive file servers |
 
 ```bash
-unitorch-fastapi fastapis.ini --port 8000 --device cpu
+unitorch-fastapi src/unitorch/cli/configs/fastapis.ini --port 8000 --device cpu
 ```
-
-Focused Wan-only FastAPI example: `cli/configs/fastapis/wan.ini`
 
 ---
 
-## llms/
+## `examples/deepseek-moe-16b/`
 
-Large language model training with Megatron-Core parallelism.
-
-### llms/deepseek-moe-16b/
+Large language model training with Megatron-Core parallelism:
 
 | File | Description |
 |------|-------------|
@@ -199,15 +153,13 @@ Large language model training with Megatron-Core parallelism.
 | `processing.py` | HuggingFace → Megatron weight conversion with TP/PP/EP sharding |
 
 ```bash
-# Step 1: Convert HF weights (TP=8, PP=2)
-python3 llms/deepseek-moe-16b/processing.py \
+python3 examples/deepseek-moe-16b/processing.py \
     --hf_dir /path/to/hf_model \
     --out_dir ./cache/deepseek-moe-16b \
     --tp_size 8 --pp_size 2 --ep_size 1
 
-# Step 2: Launch Megatron training (16 GPUs)
-torchrun --nproc_per_node 16 \
-    $(which unitorch-train) llms/deepseek-moe-16b/config.ini \
+torchrun --no_python --nproc_per_node 16 \
+    unitorch-train examples/deepseek-moe-16b/config.ini \
     --train_file train.tsv --dev_file dev.tsv
 ```
 
@@ -216,26 +168,16 @@ torchrun --nproc_per_node 16 \
 ## Common CLI Patterns
 
 ```bash
-# Train
-unitorch-train  <config.ini> [--key value ...]
-
-# Evaluate
-unitorch-eval   <config.ini> [--key value ...]
-
-# Inference
-unitorch-infer  <config.ini> [--key value ...]
-
-# FastAPI server
-unitorch-fastapi <config.ini> --port 8000
-
-# Multi-GPU (torchrun)
-torchrun --nproc_per_node <N> $(which unitorch-train) <config.ini>
+unitorch-train   <config.ini> [--key value ...]
+unitorch-eval    <config.ini> [--key value ...]
+unitorch-infer   <config.ini> [--key value ...]
+unitorch-fastapi <config.ini> --port 8000 --device cpu
 ```
 
-Config parameters can be overridden on the command line:
+Override any section parameter from the command line with `--<section>@<key> <value>`:
 
 ```bash
-unitorch-train configs/generation/llama.lora.ini \
+unitorch-train src/unitorch/cli/configs/generation/qwen.lora.ini \
     --train_file ./my_train.tsv \
     --core/optim/adamw@learning_rate 5e-5 \
     --train_batch_size 4

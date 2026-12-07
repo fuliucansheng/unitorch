@@ -24,22 +24,22 @@ _COPILOT_TOOLS_SKILL_NAME = "unitorch-copilot-tools"
 _SKILL_AUTHOR = "fuliucansheng@gmail.com"
 _SKILL_LICENSE = "MIT"
 _COPILOT_TOOLS_DESCRIPTION = (
-    "Use when an agent needs to discover or invoke UniTorch copilot tools, "
+    "Use when an agent needs to discover or invoke unitorch copilot tools, "
     "inspect registered models, processors, tasks, FastAPI services, and "
     "writers, or automate ML workflows through unitorch-copilot-cli."
 )
 _COPILOT_TOOLS_OVERVIEW = (
-    "`unitorch-copilot-tools` is the generated skill index for UniTorch "
+    "`unitorch-copilot-tools` is the generated skill index for unitorch "
     "copilot tools. Use it to discover registered components, invoke tools "
     "through `unitorch-copilot-cli`, call the same tools from Python, and "
     "bridge to remote services exposed by `unitorch-fastapi` when a tool "
     "declares a FastAPI adapter. It also preserves access to model and "
     "algorithm related workflows, including package info discovery for "
-    "registered UniTorch components."
+    "registered unitorch components."
 )
 _COPILOT_TOOLS_SUBSKILL_NOTE = (
     "This is a subskill of `unitorch-copilot-tools`. Use the parent skill "
-    "index to discover other UniTorch model, algorithm, and package info "
+    "index to discover other unitorch model, algorithm, and package info "
     "tools."
 )
 _COPILOT_TOOLS_TAGS = (
@@ -281,10 +281,10 @@ def _remote_markdown(remote: Optional[Dict[str, Any]]) -> str:
 def _tool_description(name: str, description: str) -> str:
     if description:
         return (
-            f"Use when an agent needs to invoke the {name} UniTorch copilot "
+            f"Use when an agent needs to invoke the {name} unitorch copilot "
             f"tool: {description}"
         )
-    return f"Use when an agent needs to invoke the {name} UniTorch copilot tool."
+    return f"Use when an agent needs to invoke the {name} unitorch copilot tool."
 
 
 def _tool_tags(name: str, metadata: Dict[str, Any]) -> list[str]:
@@ -456,7 +456,7 @@ def _render_copilot_skill_index_markdown(names: list[str]) -> str:
         "",
         "Generate the canonical project skills under the root `skills/` directory:",
         "",
-        "Install UniTorch first; for local development, use an editable install "
+        "Install unitorch first; for local development, use an editable install "
         "such as `python3 -m pip install -e .` and run without `PYTHONPATH=src`:",
         "",
         "```bash",
@@ -498,7 +498,7 @@ def _render_copilot_skill_index_markdown(names: list[str]) -> str:
         "",
         "## When To Use",
         "",
-        "- Discover registered UniTorch models, processors, tasks, writers, and services.",
+        "- Discover registered unitorch models, processors, tasks, writers, and services.",
         "- Invoke small agent-facing utilities through `unitorch-copilot-cli`.",
         "- Install the packaged root `skills/` tree into an agent-local skill folder with the external `skills` npm package.",
         "",
@@ -555,7 +555,7 @@ def _render_copilot_skill_index_markdown(names: list[str]) -> str:
             "- Generate into `skills/` so the generated copilot skill sits beside the hand-written root skills.",
             "- Use `npx skills add fuliucansheng/unitorch` only through the external open-agent skills ecosystem; this repository does not publish or alias that installer.",
             "- The external installer copies published skills into an agent-local folder; it does not regenerate this repository's skill markdown.",
-            "- Install UniTorch and any extension packages before generation; do not rely on `PYTHONPATH=src` as the normal path.",
+            "- Install unitorch and any extension packages before generation; do not rely on `PYTHONPATH=src` as the normal path.",
             "- Keep the checked-in root `skills/` tree in sync when copilot tool metadata or installation guidance changes.",
             "",
         ]

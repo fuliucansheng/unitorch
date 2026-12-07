@@ -10,7 +10,7 @@ directly for training, inference, evaluation, and FastAPI serving, and use
 `unitorch-copilot-cli` for component discovery, tool invocation, remote client
 access, and skill-oriented automation.
 
-Install UniTorch before running `python3 -m` commands or npm skill scripts. For
+Install unitorch before running `python3 -m` commands or npm skill scripts. For
 local development, use `python3 -m pip install -e .`, then run commands without
 `PYTHONPATH=src`.
 
@@ -46,7 +46,7 @@ python3 -m unitorch.cli.copilots.skills uninstall all --folder ./skills
 
 ## Generated Skills
 
-UniTorch copilot skill files are generated under the root
+unitorch copilot skill files are generated under the root
 `skills/unitorch-copilot-tools/` package. That generated package lives beside
 the hand-written root skills such as `skills/unitorch-config-ini` and
 `skills/unitorch-train-model`. Each generated `SKILL.md` includes
@@ -61,7 +61,7 @@ npm run generate-skills
 npm run validate-skills
 ```
 
-Use the npm-distributed `skills` installer when installing UniTorch repository
+Use the npm-distributed `skills` installer when installing unitorch repository
 skills into a local agent skill folder:
 
 ```bash
@@ -70,7 +70,7 @@ npx skills add fuliucansheng/unitorch --folder ./agent-skills
 ```
 
 The command above is provided by the external open-agent `skills` npm package.
-UniTorch only provides the root `skills/` layout for that ecosystem to copy;
+unitorch only provides the root `skills/` layout for that ecosystem to copy;
 this repository does not publish or alias a local installer bin. An install with
 `--folder ./agent-skills` can report:
 

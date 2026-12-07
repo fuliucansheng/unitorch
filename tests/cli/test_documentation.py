@@ -238,3 +238,73 @@ class DocumentationTest(unittest.TestCase):
                     example = re.search(r'\{\s*"repo":.*?\}', text, re.S)
                     self.assertIsNotNone(example)
                     self.assertEqual(json.loads(example[0]), payload)
+
+    def test_removed_models_pruned_across_code_wiki_and_docs(self):
+        removed_models = (
+            "bart",
+            "mbart",
+            "beit",
+            "bert",
+            "xlm_roberta",
+            "chinese_clip",
+            "kolors",
+            "llava",
+            "mistral",
+            "detr",
+            "dpt",
+            "segformer",
+            "blip",
+            "pegasus",
+            "xpegasus",
+            "t5",
+            "visualbert",
+            "vit",
+        )
+        for name in removed_models:
+            with self.subTest(removed_model=name):
+                self.assertFalse((ROOT / "src/unitorch/models" / name).exists())
+                self.assertFalse((ROOT / "src/unitorch/cli/models" / name).exists())
+                self.assertFalse((ROOT / "wiki/models" / f"{name}.md").exists())
+                self.assertFalse((ROOT / "wiki/cli/models" / f"{name}.md").exists())
+
+        # Check active model directories match wiki pages and mkdocs.yml nav
+        undocumented_backends = {"onnx"}
+        active_models = sorted(
+            p.name
+            for p in (ROOT / "src/unitorch/models").iterdir()
+            if p.is_dir() and not p.name.startswith("_") and p.name not in undocumented_backends
+        )
+        mkdocs_text = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+        for name in active_models:
+            with self.subTest(active_model=name):
+                self.assertTrue((ROOT / "wiki/models" / f"{name}.md").is_file())
+                self.assertTrue((ROOT / "wiki/cli/models" / f"{name}.md").is_file())
+                self.assertIn(f"models/{name}.md", mkdocs_text)
+                self.assertIn(f"cli/models/{name}.md", mkdocs_text)
+
+        # Every uncommented markdown file referenced in mkdocs.yml nav must exist under wiki/
+        active_mkdocs_lines = "\n".join(
+            line for line in mkdocs_text.splitlines() if not line.lstrip().startswith("#")
+        )
+        nav_files = re.findall(r":\s+([a-zA-Z0-9_./-]+\.md)\b", active_mkdocs_lines)
+        self.assertGreater(len(nav_files), 0)
+        for rel in nav_files:
+            with self.subTest(mkdocs_nav=rel):
+                self.assertTrue((ROOT / "wiki" / rel).is_file(), f"Missing wiki/{rel}")
+
+        # Ensure key docs have no stale references to removed models/configs
+        stale_pattern = re.compile(
+            r"\b(?:bart|mbart|beit|bert|xlm_roberta|chinese_clip|kolors|llava|"
+            r"mistral|detr|dpt|segformer|blip|pegasus|xpegasus|visualbert)\b",
+            re.IGNORECASE,
+        )
+        for doc_rel in ("README.md", "AGENTS.md", "CLAUDE.md", "examples/README.md", "mkdocs.yml"):
+            with self.subTest(doc=doc_rel):
+                content = (ROOT / doc_rel).read_text(encoding="utf-8")
+                match = stale_pattern.search(content)
+                self.assertIsNone(
+                    match,
+                    f"Stale removed-model reference {match.group(0)!r} in {doc_rel}"
+                    if match
+                    else None,
+                )

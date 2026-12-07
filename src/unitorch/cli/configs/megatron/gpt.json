@@ -1,0 +1,12 @@
+{
+    "num_layers": 24,
+    "hidden_size": 2048,
+    "num_attention_heads": 16,
+    "ffn_hidden_size": 5504,
+    "kv_channels": 128,
+    "use_cpu_initialization": true,
+    "add_bias_linear": false,
+    "hidden_dropout": 0.0,
+    "attention_dropout": 0.0,
+    "layernorm_epsilon": 1e-6
+}

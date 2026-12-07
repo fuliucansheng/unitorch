@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Project Overview
 
-`unitorch` is a unified modeling framework built on PyTorch that supports NLU, NLG, CV, multimodal learning, and reinforcement learning. It wraps 38+ model architectures, including BERT, LLaMA, CLIP, and Diffusers, with a configuration-driven CLI system for training, evaluation, inference, and serving.
+`unitorch` is a unified modeling framework built on PyTorch that supports NLU, NLG, CV, multimodal learning, and reinforcement learning. It wraps modern SOTA model architectures across LLMs/VLMs (QWen3, Gemma 4, LLaMA), Diffusers (FLUX.2, FLUX.3, QWenImage, Wan, Lucy), vision/multimodal encoders (CLIP, SigLIP, DINOv2, Swin), NLU (RoBERTa), and detection/segmentation (Grounding DINO, SAM, Mask2Former, BRIA) with a configuration-driven CLI system for training, evaluation, inference, and serving.
 
 Python `>=3.10` and PyTorch `>=2.5` are required.
 
@@ -33,7 +33,7 @@ Always preserve unitorch's package/CLI separation.
 
 Project skills live in `skills/<skill-name>/SKILL.md`. This is the canonical
 location for Claude, Codex, OpenCode, Studio, and other coding agents working in
-this repository. Generated UniTorch copilot tool skills live under
+this repository. Generated unitorch copilot tool skills live under
 `skills/unitorch-copilot-tools/`.
 
 Before starting a task, inspect the frontmatter of each `skills/*/SKILL.md`.
@@ -224,13 +224,13 @@ Use 4-space indentation, `snake_case` for modules, functions, and files, and `Ca
 ## Key Patterns
 
 - Models are thin wrappers around HuggingFace `transformers` classes; check upstream docs for model-specific behavior
-- PEFT integration, including LoRA, DPO, and GRPO, lives under `models/peft/`
-- Diffusion support, including StableFlux, Wan, and QWenImage, lives under `models/diffusers/`
+- PEFT integration, including LoRA, DPO, and GRPO (with optional separate-process sampling via `SeparateProcessGRPOSampler`, composing with `core/task/supervised` / `core/task/deepspeed/supervised`), lives under `models/peft/`
+- Diffusion support, including FLUX.2, FLUX.3, QWenImage, Wan, Lucy, and VAE, lives under `models/diffusers/`
 - Config files use INI sections such as `core/model`, `core/fastapi/pipeline`, and `core/task` to wire components together
 
 ## CLI Model Reference
 
-`cli/models/<name>/__init__.py` files only do side-effect imports such as `import unitorch.cli.models.X.modeling`. They do not re-export classes. Wiki docstring references and any direct imports must therefore use the full submodule path, for example `unitorch.cli.models.bart.processing.BartProcessor`.
+`cli/models/<name>/__init__.py` files only do side-effect imports such as `import unitorch.cli.models.X.modeling`. They do not re-export classes. Wiki docstring references and any direct imports must therefore use the full submodule path, for example `unitorch.cli.models.qwen.processing.QWenProcessor`.
 
 ### Required Data Flow Contract For `unitorch-train` And `unitorch-infer`
 
@@ -275,9 +275,9 @@ raw data (text, PIL image, etc.)
 | Processor | `core/process/<name>` | `core/process/llama` |
 | Classification model | `core/model/classification/<name>` | `core/model/classification/roberta` |
 | Generation model | `core/model/generation/<name>` | `core/model/generation/llama` |
-| Detection model | `core/model/detection/<name>` | `core/model/detection/detr` |
+| Detection model | `core/model/detection/<name>` | `core/model/detection/grounding_dino` |
 | Segmentation model | `core/model/segmentation/<name>` | `core/model/segmentation/sam` |
-| Diffusion model | `core/model/diffusers/<task>/<name>` | `core/model/diffusers/text2image/stable_flux` |
+| Diffusion model | `core/model/diffusers/<task>/<name>` | `core/model/diffusers/text2image/flux2` |
 | PEFT LoRA | `core/model/<task>/peft/lora/<name>` | `core/model/generation/peft/lora/llama` |
 | PEFT DPO | `core/model/generation/peft/dpo/lora/<name>` | `core/model/generation/peft/dpo/lora/qwen3` |
 | PEFT GRPO | `core/model/generation/peft/grpo/lora/<name>` | `core/model/generation/peft/grpo/lora/qwen3` |
@@ -286,38 +286,30 @@ raw data (text, PIL image, etc.)
 
 | Module | Foundation classes | CLI config section(s) |
 |--------|-------------------|----------------------|
-| `bart` | `BartProcessor`, `BartForGeneration` | `core/process/bart`, `core/model/generation/bart` |
-| `beit` | `BeitProcessor`, `BeitForImageClassification` | `core/process/beit`, `core/model/classification/beit` |
-| `bert` | `BertProcessor`, `BertForClassification` | `core/process/bert`, `core/model/classification/bert` |
 | `bria` | `BRIAProcessor`, `BRIAForSegmentation` | `core/process/bria`, `core/model/segmentation/bria` |
-| `chinese_clip` | `ChineseClipProcessor`, `ChineseClipForPretrain`, `ChineseClipForClassification`, `ChineseClipForTextClassification`, `ChineseClipForImageClassification` | `core/process/chinese_clip`, `core/model/pretrain\|classification/chinese_clip` |
 | `clip` | `ClipProcessor`, `ClipForPretrain`, `ClipForClassification`, `ClipForTextClassification`, `ClipForImageClassification` | `core/process/clip`, `core/model/pretrain\|classification/clip` |
-| `detr` | `DetrProcessor`, `DetrForDetection` | `core/process/detr`, `core/model/detection/detr` |
-| `diffusers` | `StableFluxProcessor`, `StableFluxForText2Image`, `StableFluxForImage2Image`, `StableFluxForImageRedux`, `StableFluxForImageInpainting`, `StableFluxForKontext2Image`, `WanForText2Video`, `WanForImage2Video`, `QWenImageProcessor`, `QWenImageText2ImageGeneration`, `QWenImageEditingGeneration` | `core/process/diffusion/{stable_flux,wan,qwen_image}`, `core/model/diffusers/{text2image,image2image,image_redux,inpainting,kontext2image}/stable_flux`, `core/model/diffusers/{text2video,image2video}/wan`, `core/model/diffusers/{text2image,editing}/qwen_image` |
+| `diffusers` | `Flux2Processor`, `Flux2ForText2ImageGeneration`, `Flux2ForImageEditingGeneration`, `Flux3Processor`, `Flux3ForText2ImageGeneration`, `Flux3ForImageEditingGeneration`, `QWenImageProcessor`, `QWenImageText2ImageGeneration`, `QWenImageEditingGeneration`, `WanProcessor`, `WanForText2VideoGeneration`, `WanForImage2VideoGeneration`, `LucyProcessor`, `LucyForVideoEditingGeneration`, `VAEForPretrain` | `core/process/diffusion/{flux2,flux3,qwen_image,wan,lucy}`, `core/model/diffusers/...` |
 | `dinov2` | `DinoV2Processor`, `DinoV2ForImageClassification` | `core/process/dinov2`, `core/model/classification/dinov2` |
-| `dpt` | `DPTProcessor`, `DPTForDepthEstimation` | `core/process/dpt`, `core/model/dpt` |
+| `gemma` | `GemmaProcessor`, `GemmaVLProcessor`, `GemmaForGeneration`, `GemmaVLForGeneration` | `core/process/gemma`, `core/process/gemma_vl`, `core/model/generation/gemma`, `core/model/generation/gemma_vl` |
 | `grounding_dino` | `GroundingDinoProcessor`, `GroundingDinoForDetection` | `core/process/grounding_dino`, `core/model/detection/grounding_dino` |
-| `kolors` | `KolorsMPSProcessor`, `KolorsMPSModel` | `core/process/kolors/mps`, `core/model/classification/kolors/mps` |
 | `llama` | `LlamaProcessor`, `LlamaForClassification`, `LlamaForGeneration` | `core/process/llama`, `core/model/classification\|generation/llama` |
-| `llava` | `LlavaMistralClipProcessor`, `LlavaLlamaSiglipProcessor`, `LlavaMistralClipForClassification`, `LlavaMistralClipForGeneration`, `LlavaLlamaSiglipForGeneration` | `core/process/llava/{mistral_clip,llama_siglip}`, `core/model/{classification,generation}/llava/{mistral_clip,llama_siglip}` |
 | `mask2former` | `Mask2FormerProcessor`, `Mask2FormerForSegmentation` | `core/process/mask2former`, `core/model/segmentation/mask2former` |
-| `mbart` | `MBartProcessor`, `MBartForGeneration` | `core/process/mbart`, `core/model/generation/mbart` |
-| `mistral` | `MistralProcessor`, `MistralForClassification`, `MistralForGeneration` | `core/process/mistral`, `core/model/classification\|generation/mistral` |
-| `peft` | `ClipLoraForMatching`, `ClipLoraForTextMatching`, `LlamaLoraForClassification`, `LlamaLoraForGeneration`, `LlavaMistralClipLoraForClassification`, `LlavaMistralClipLoraForGeneration`, `LlavaLlamaSiglipLoraForGeneration`, `MistralLoraForClassification`, `MistralLoraForGeneration`, `QWen3LoraForGeneration`, `QWen3DPOLoraForGeneration`, `QWen3GRPOLoraForGeneration`, `QWen3VLLoraForGeneration`, `QWen3VLDPOLoraForGeneration` | `core/model/{matching,classification,generation}/peft/lora/...` |
+| `megatron` | `MegatronCheckpointMixin`, `GenericMegatronModel`, `MegatronGPTForGeneration` | `core/model/generation/megatron/gpt`, `core/task/megatron/supervised` |
+| `onnx` | `GenericOnnxModel` | ONNX runtime wrappers |
+| `peft` | `ClipLoraForImageClassificationV2`, `ClipLoraForMatching`, `ClipLoraForTextMatching`, `GemmaLoraForGeneration`, `LlamaLoraForClassification`, `LlamaLoraForGeneration`, `QWen3LoraForGeneration`, `QWen3DPOLoraForGeneration`, `QWen3GRPOLoraForGeneration`, `QWen3VLLoraForGeneration`, `QWen3VLDPOLoraForGeneration`, `Flux2LoraFor*`, `Flux3LoraFor*`, `QWenImageLoraFor*`, `WanLoraFor*`, `LucyLoraForVideoEditingGeneration` | `core/model/{matching,classification,generation,diffusers}/peft/lora/...` |
 | `qwen` | `QWenProcessor`, `QWenVLProcessor`, `QWen3ForGeneration`, `QWen3VLForGeneration` | `core/process/qwen`, `core/process/qwen_vl`, `core/model/generation/qwen3`, `core/model/generation/qwen3_vl` |
 | `roberta` | `RobertaProcessor`, `RobertaForClassification`, `RobertaForMaskLM` | `core/process/roberta`, `core/model/classification/roberta` |
 | `sam` | `SamProcessor`, `SamForSegmentation` | `core/process/sam`, `core/model/segmentation/sam` |
-| `segformer` | `SegformerProcessor`, `SegformerForSegmentation` | `core/process/segformer`, `core/model/segmentation/segformer` |
 | `siglip` | `SiglipProcessor`, `SiglipForPretrain`, `SiglipForClassification`, `SiglipForTextClassification`, `SiglipForImageClassification`, `SiglipForMatching` | `core/process/siglip`, `core/model/pretrain\|classification\|matching/siglip` |
 | `swin` | `SwinProcessor`, `SwinForImageClassification` | `core/process/swin`, `core/model/classification/swin` |
-| `xlm_roberta` | `XLMRobertaProcessor`, `XLMRobertaForClassification`, `XLMRobertaForMaskLM`, `XLMRobertaXLForClassification` | `core/process/xlm_roberta`, `core/model/classification/xlm_roberta` |
+| `vllm` | `VLLMForGeneration`, `VLLMVLForGeneration` | `core/model/vllm/...` |
 
 ## Manual Integration Pattern
 
 The standard multi-GPU CLI pattern for manual checks is:
 
 ```bash
-torchrun --no_python --nproc_per_node 4 unitorch-train src/unitorch/cli/configs/generation/bart.ini ...
+torchrun --no_python --nproc_per_node 4 unitorch-train src/unitorch/cli/configs/generation/qwen.lora.ini ...
 ```
 
 ## Commit And Pull Request Guidelines

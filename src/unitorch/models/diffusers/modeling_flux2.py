@@ -228,7 +228,7 @@ class GenericFlux2Model(GenericModel, PeftWeightLoaderMixin):
         if key not in own and not self.is_klein:
             # Mistral3 checkpoints retain the Transformers 4 names;
             # Transformers 5 nests the backbone under model instead.
-            # Accept both layouts, including old UniTorch checkpoints.
+            # Accept both layouts, including old unitorch checkpoints.
             for source, target in (
                 ("text.language_model.model.", "text.model.language_model."),
                 ("text.language_model.lm_head.", "text.lm_head."),

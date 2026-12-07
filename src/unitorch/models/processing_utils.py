@@ -1,7 +1,7 @@
 # Copyright (c) FULIUCANSHENG.
 # Licensed under the MIT License.
 
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import torch
 from PIL import Image
@@ -10,6 +10,53 @@ from transformers.image_processing_utils import BaseImageProcessor
 
 from unitorch.models import GenericOutputs
 from unitorch.utils import pop_value, truncate_sequence_pair
+
+
+def _pad_sequence(
+    input_ids: List[int],
+    max_length: int,
+    pad_token_id: int,
+    left: bool = False,
+) -> Tuple[List[int], List[int]]:
+    """Pad *input_ids* to *max_length* and return ``(padded_ids, attention_mask)``."""
+    pad_len = max_length - len(input_ids)
+    if left:
+        return (
+            [pad_token_id] * pad_len + input_ids,
+            [0] * pad_len + [1] * len(input_ids),
+        )
+    return (
+        input_ids + [pad_token_id] * pad_len,
+        [1] * len(input_ids) + [0] * pad_len,
+    )
+
+
+def _detokenize_sequences(
+    tokenizer: PreTrainedTokenizer,
+    sequences: torch.Tensor,
+    vocab_size: int,
+    pad_token_id: int,
+    skip_special_tokens: bool = True,
+) -> list:
+    """Decode a 2-D or 3-D token-ID tensor back to strings."""
+    if sequences.dim() == 3:
+        _, num_return_sequences, seq_len = sequences.size()
+        clamped = sequences.reshape(-1, seq_len).clamp(0, vocab_size)
+        clamped[clamped == vocab_size] = pad_token_id
+        decoded = tokenizer.batch_decode(
+            clamped, skip_special_tokens=skip_special_tokens
+        )
+        return [
+            decoded[i : i + num_return_sequences]
+            for i in range(0, len(decoded), num_return_sequences)
+        ]
+    if sequences.dim() == 2:
+        clamped = sequences.clamp(0, vocab_size)
+        clamped[clamped == vocab_size] = pad_token_id
+        return tokenizer.batch_decode(
+            clamped, skip_special_tokens=skip_special_tokens
+        )
+    raise ValueError(f"Cannot decode tensor with shape {sequences.shape}")
 
 
 class HfTextGenerationProcessor:
@@ -31,6 +78,14 @@ class HfTextGenerationProcessor:
         self.pad_token_id = tokenizer.pad_token_id
         self.vocab_size = len(tokenizer.get_vocab())
 
+    def _encode_with_special_tokens(self, text: str, max_length: int) -> List[int]:
+        tokens = self.tokenizer.tokenize(str(text))[:max_length]
+        if self.bos_token is not None:
+            tokens = [self.bos_token] + tokens[: max_length - 1]
+        if self.eos_token is not None:
+            tokens = tokens[: max_length - 1] + [self.eos_token]
+        return self.tokenizer.convert_tokens_to_ids(tokens)
+
     def generation_inputs(
         self,
         text: str,
@@ -38,19 +93,12 @@ class HfTextGenerationProcessor:
     ) -> GenericOutputs:
         """Tokenise *text* into padded encoder input IDs and attention mask."""
         max_seq_length = pop_value(max_seq_length, self.max_seq_length)
-        tokens = self.tokenizer.tokenize(str(text))
-        tokens = tokens[:max_seq_length]
-        if self.bos_token is not None:
-            tokens = [self.bos_token] + tokens[: max_seq_length - 1]
-        if self.eos_token is not None:
-            tokens = tokens[: max_seq_length - 1] + [self.eos_token]
-
-        input_ids = self.tokenizer.convert_tokens_to_ids(tokens)[:max_seq_length]
-        attention_mask = [1] * len(input_ids)
-        pad_len = max_seq_length - len(input_ids)
-        input_ids += [self.pad_token_id] * pad_len
-        attention_mask += [0] * pad_len
-
+        token_ids = self._encode_with_special_tokens(text, max_seq_length)[
+            :max_seq_length
+        ]
+        input_ids, attention_mask = _pad_sequence(
+            token_ids, max_seq_length, self.pad_token_id
+        )
         assert len(input_ids) == max_seq_length
         assert len(attention_mask) == max_seq_length
         return GenericOutputs(
@@ -65,19 +113,12 @@ class HfTextGenerationProcessor:
     ) -> GenericOutputs:
         """Tokenise *text* into padded decoder label IDs and attention mask."""
         max_gen_seq_length = pop_value(max_gen_seq_length, self.max_gen_seq_length)
-        tokens = self.tokenizer.tokenize(str(text))
-        tokens = tokens[:max_gen_seq_length]
-        if self.bos_token is not None:
-            tokens = [self.bos_token] + tokens[: max_gen_seq_length - 1]
-        if self.eos_token is not None:
-            tokens = tokens[: max_gen_seq_length - 1] + [self.eos_token]
-
-        input_ids = self.tokenizer.convert_tokens_to_ids(tokens)[1:max_gen_seq_length]
-        attention_mask = [1] * len(input_ids)
-        pad_len = max_gen_seq_length - len(input_ids)
-        input_ids += [self.pad_token_id] * pad_len
-        attention_mask += [0] * pad_len
-
+        token_ids = self._encode_with_special_tokens(text, max_gen_seq_length)[
+            1:max_gen_seq_length
+        ]
+        input_ids, attention_mask = _pad_sequence(
+            token_ids, max_gen_seq_length, self.pad_token_id
+        )
         assert len(input_ids) == max_gen_seq_length
         assert len(attention_mask) == max_gen_seq_length
         return GenericOutputs(
@@ -113,25 +154,13 @@ class HfTextGenerationProcessor:
         skip_special_tokens: bool = True,
     ) -> list:
         """Decode a 2-D or 3-D token-ID tensor back to strings."""
-        if sequences.dim() == 3:
-            _, num_return_sequences, seq_len = sequences.size()
-            sequences = sequences.reshape(-1, seq_len).clamp(0, self.vocab_size)
-            sequences[sequences == self.vocab_size] = self.pad_token_id
-            decoded = self.tokenizer.batch_decode(
-                sequences, skip_special_tokens=skip_special_tokens
-            )
-            return [
-                decoded[i : i + num_return_sequences]
-                for i in range(0, len(decoded), num_return_sequences)
-            ]
-        elif sequences.dim() == 2:
-            sequences = sequences.clamp(0, self.vocab_size)
-            sequences[sequences == self.vocab_size] = self.pad_token_id
-            return self.tokenizer.batch_decode(
-                sequences, skip_special_tokens=skip_special_tokens
-            )
-        else:
-            raise ValueError(f"Cannot decode tensor with shape {sequences.shape}")
+        return _detokenize_sequences(
+            self.tokenizer,
+            sequences,
+            vocab_size=self.vocab_size,
+            pad_token_id=self.pad_token_id,
+            skip_special_tokens=skip_special_tokens,
+        )
 
 
 class HfLlmProcessor:
@@ -153,6 +182,12 @@ class HfLlmProcessor:
         self.pad_token_id = tokenizer.pad_token_id
         self.vocab_size = len(tokenizer.get_vocab())
 
+    def _tokenize_prompt(self, text: str, max_seq_length: int) -> List[str]:
+        raw = self.tokenizer.tokenize(str(text))
+        if self.bos_token is not None:
+            return [self.bos_token] + raw[-(max_seq_length - 1) :]
+        return raw[-max_seq_length:]
+
     def chat_template(self, messages: List[Dict[str, Any]]) -> str:
         """Apply the tokenizer's chat template and return the rendered string."""
         return self.tokenizer.apply_chat_template(
@@ -169,16 +204,15 @@ class HfLlmProcessor:
         max_seq_length = pop_value(max_seq_length, self.max_seq_length)
         tokens = self.tokenizer.tokenize(str(text))
         if text_pair is None:
-            input_ids = self.tokenizer.convert_tokens_to_ids(tokens[:max_seq_length])
+            token_ids = self.tokenizer.convert_tokens_to_ids(tokens[:max_seq_length])
         else:
             tokens_pair = self.tokenizer.tokenize(str(text_pair))
             truncate_sequence_pair(tokens, tokens_pair, max_seq_length)
-            input_ids = self.tokenizer.convert_tokens_to_ids(tokens + tokens_pair)
+            token_ids = self.tokenizer.convert_tokens_to_ids(tokens + tokens_pair)
 
-        pad_len = max_seq_length - len(input_ids)
-        attention_mask = [0] * pad_len + [1] * len(input_ids)
-        input_ids = [self.pad_token_id] * pad_len + input_ids
-
+        input_ids, attention_mask = _pad_sequence(
+            token_ids, max_seq_length, self.pad_token_id, left=True
+        )
         assert len(input_ids) == max_seq_length
         assert len(attention_mask) == max_seq_length
         return GenericOutputs(
@@ -193,11 +227,7 @@ class HfLlmProcessor:
     ) -> GenericOutputs:
         """Tokenise *text* as a left-padded generation prompt."""
         max_seq_length = pop_value(max_seq_length, self.max_seq_length)
-        raw = self.tokenizer.tokenize(str(text))
-        if self.bos_token is not None:
-            tokens = [self.bos_token] + raw[-(max_seq_length - 1) :]
-        else:
-            tokens = raw[-max_seq_length:]
+        tokens = self._tokenize_prompt(text, max_seq_length)
         pad_len = max_seq_length - len(tokens)
         attention_mask = [0] * pad_len + [1] * len(tokens)
         input_ids = self.tokenizer.convert_tokens_to_ids(
@@ -219,12 +249,10 @@ class HfLlmProcessor:
         tokens = self.tokenizer.tokenize(str(text))[: max_gen_seq_length - 1] + [
             self.eos_token
         ]
-        input_ids = self.tokenizer.convert_tokens_to_ids(tokens)
-        attention_mask = [1] * len(input_ids)
-        pad_len = max_gen_seq_length - len(input_ids)
-        input_ids += [self.pad_token_id] * pad_len
-        attention_mask += [0] * pad_len
-
+        token_ids = self.tokenizer.convert_tokens_to_ids(tokens)
+        input_ids, attention_mask = _pad_sequence(
+            token_ids, max_gen_seq_length, self.pad_token_id
+        )
         assert len(input_ids) == max_gen_seq_length
         assert len(attention_mask) == max_gen_seq_length
         return GenericOutputs(
@@ -243,11 +271,7 @@ class HfLlmProcessor:
         max_seq_length = pop_value(max_seq_length, self.max_seq_length)
         max_gen_seq_length = pop_value(max_gen_seq_length, self.max_gen_seq_length)
 
-        raw = self.tokenizer.tokenize(str(text))
-        if self.bos_token is not None:
-            tokens = [self.bos_token] + raw[-(max_seq_length - 1) :]
-        else:
-            tokens = raw[-max_seq_length:]
+        tokens = self._tokenize_prompt(text, max_seq_length)
         tokens_pair = self.tokenizer.tokenize(str(text_pair))[
             : max_gen_seq_length - 1
         ] + [self.eos_token]
@@ -300,29 +324,17 @@ class HfLlmProcessor:
         skip_special_tokens: bool = True,
     ) -> list:
         """Decode a 2-D or 3-D token-ID tensor back to strings."""
-        if sequences.dim() == 3:
-            _, num_return_sequences, seq_len = sequences.size()
-            sequences = sequences.reshape(-1, seq_len).clamp(0, self.vocab_size)
-            sequences[sequences == self.vocab_size] = self.pad_token_id
-            decoded = self.tokenizer.batch_decode(
-                sequences, skip_special_tokens=skip_special_tokens
-            )
-            return [
-                decoded[i : i + num_return_sequences]
-                for i in range(0, len(decoded), num_return_sequences)
-            ]
-        elif sequences.dim() == 2:
-            sequences = sequences.clamp(0, self.vocab_size)
-            sequences[sequences == self.vocab_size] = self.pad_token_id
-            return self.tokenizer.batch_decode(
-                sequences, skip_special_tokens=skip_special_tokens
-            )
-        else:
-            raise ValueError(f"Cannot decode tensor with shape {sequences.shape}")
+        return _detokenize_sequences(
+            self.tokenizer,
+            sequences,
+            vocab_size=self.vocab_size,
+            pad_token_id=self.pad_token_id,
+            skip_special_tokens=skip_special_tokens,
+        )
 
 
 class HfTextClassificationProcessor:
-    """Processor for BERT-style text classification tasks."""
+    """Processor for encoder text classification tasks."""
 
     def __init__(
         self,
@@ -360,9 +372,8 @@ class HfTextClassificationProcessor:
                 )
             else:
                 tokens = tokens[: max_seq_length - 1] + [self.sep_token]
-            input_ids = self.tokenizer.convert_tokens_to_ids(tokens)
-            token_type_ids = [self.source_type_id] * len(input_ids)
-            attention_mask = [1] * len(input_ids)
+            token_ids = self.tokenizer.convert_tokens_to_ids(tokens)
+            token_type_ids = [self.source_type_id] * len(token_ids)
         else:
             tokens_pair = self.tokenizer.tokenize(str(text_pair))
             if self.cls_token is not None:
@@ -383,12 +394,12 @@ class HfTextClassificationProcessor:
                     self.target_type_id
                 ] * len(tokens_pair)
                 tokens = tokens + [self.sep_token] + tokens_pair + [self.sep_token]
-            input_ids = self.tokenizer.convert_tokens_to_ids(tokens)
-            attention_mask = [1] * len(input_ids)
+            token_ids = self.tokenizer.convert_tokens_to_ids(tokens)
 
-        pad_len = max_seq_length - len(input_ids)
-        input_ids += [self.pad_token_id] * pad_len
-        attention_mask += [0] * pad_len
+        pad_len = max_seq_length - len(token_ids)
+        input_ids, attention_mask = _pad_sequence(
+            token_ids, max_seq_length, self.pad_token_id
+        )
         token_type_ids += [self.target_type_id] * pad_len
 
         assert len(input_ids) == max_seq_length

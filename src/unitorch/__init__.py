@@ -102,8 +102,6 @@ logging.basicConfig(
 # PyTorch global settings
 # ---------------------------------------------------------------------------
 
-np.complex = complex  # legacy alias required by some downstream libraries
-
 torch.multiprocessing.set_sharing_strategy("file_system")
 torch.backends.cudnn.deterministic = False
 torch.backends.cudnn.benchmark = True

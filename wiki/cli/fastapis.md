@@ -42,20 +42,6 @@
 
 ::: unitorch.cli.fastapis.clip.ClipForMatchingFastAPI
 
-## DetrForDetectionFastAPI
-
-!!! tip
-    **`core/fastapi/detr`** is the section for configuration of DetrForDetectionFastAPI.
-
-::: unitorch.cli.fastapis.detr.DetrForDetectionFastAPI
-
-## DPTForDepthEstimationFastAPI
-
-!!! tip
-    **`core/fastapi/dpt`** is the section for configuration of DPTForDepthEstimationFastAPI.
-
-::: unitorch.cli.fastapis.dpt.DPTForDepthEstimationFastAPI
-
 ## GemmaFastAPI
 
 !!! tip
@@ -84,33 +70,12 @@
 
 ::: unitorch.cli.fastapis.llama.LlamaForGenerationFastAPI
 
-## LlavaMistralClipFastAPI
-
-!!! tip
-    **`core/fastapi/llava/mistral_clip`** is the section for configuration of LlavaMistralClipFastAPI.
-
-::: unitorch.cli.fastapis.llava.LlavaMistralClipFastAPI
-
-## LlavaLlamaSiglipFastAPI
-
-!!! tip
-    **`core/fastapi/llava/joycaption2`** is the section for configuration of LlavaLlamaSiglipFastAPI.
-
-::: unitorch.cli.fastapis.llava.LlavaLlamaSiglipFastAPI
-
 ## Mask2FormerForSegmentationFastAPI
 
 !!! tip
     **`core/fastapi/mask2former`** is the section for configuration of Mask2FormerForSegmentationFastAPI.
 
 ::: unitorch.cli.fastapis.mask2former.Mask2FormerForSegmentationFastAPI
-
-## MistralForGenerationFastAPI
-
-!!! tip
-    **`core/fastapi/mistral`** is the section for configuration of MistralForGenerationFastAPI.
-
-::: unitorch.cli.fastapis.mistral.MistralForGenerationFastAPI
 
 ## QWen3FastAPI
 
@@ -132,13 +97,6 @@
     **`core/fastapi/sam`** is the section for configuration of SamForSegmentationFastAPI.
 
 ::: unitorch.cli.fastapis.sam.SamForSegmentationFastAPI
-
-## SegformerForSegmentationFastAPI
-
-!!! tip
-    **`core/fastapi/segformer`** is the section for configuration of SegformerForSegmentationFastAPI.
-
-::: unitorch.cli.fastapis.segformer.SegformerForSegmentationFastAPI
 
 ## Siglip2ForMatchingFastAPI
 

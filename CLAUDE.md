@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-unitorch is a unified modeling framework built on PyTorch that supports NLU, NLG, CV, multimodal learning, and reinforcement learning. It wraps 38+ model architectures (BERT, LLaMA, CLIP, Diffusers, etc.) with a configuration-driven CLI system for training, evaluation, inference, and serving.
+`unitorch` is a unified modeling framework built on PyTorch that supports NLU, NLG, CV, multimodal learning, and reinforcement learning. It wraps modern SOTA model architectures across LLMs/VLMs (QWen3, Gemma 4, LLaMA), Diffusers (FLUX.2, FLUX.3, QWenImage, Wan, Lucy), vision/multimodal encoders (CLIP, SigLIP, DINOv2, Swin), NLU (RoBERTa), and detection/segmentation (Grounding DINO, SAM, Mask2Former, BRIA) with a configuration-driven CLI system for training, evaluation, inference, and serving.
+
+Python `>=3.10` and PyTorch `>=2.5` are required.
 
 ## Architecture Boundary: Package vs CLI
 
@@ -31,12 +33,13 @@ Always preserve unitorch's package/CLI separation.
 
 Project skills live in `skills/<skill-name>/SKILL.md`. This is the canonical
 location for Claude, Codex, OpenCode, Studio, and other coding agents working in
-this repository.
+this repository. Generated unitorch copilot tool skills live under
+`skills/unitorch-copilot-tools/`.
 
 Before starting a task, inspect the frontmatter of each `skills/*/SKILL.md`.
 If a skill's `description` matches the task, read that whole `SKILL.md` before
-acting and follow its instructions. Do not use `.claude/skills` as the canonical
-source; the project skills were migrated to `skills`.
+acting and follow its instructions. Do not use `.claude/skills` or `.skills` as
+the canonical source.
 
 Current skills:
 
@@ -45,7 +48,7 @@ Current skills:
 - `replace-decorator`: use when working with the process-global `@replace`
   decorator or replacement modules.
 
-## Build & Install
+## Build And Install
 
 ```bash
 # Standard install
@@ -54,16 +57,17 @@ pip install .
 # Editable development install
 python -m pip install -e .
 
-# With optional extras
-pip install ".[all]"           # everything
-pip install ".[deepspeed]"     # DeepSpeed support
-pip install ".[diffusers]"     # image generation models
+# Optional extras
+pip install ".[all]"
+pip install ".[deepspeed]"
+pip install ".[diffusers]"
+python -m pip install -e ".[docs]"
 
 # With CUDA C++ extensions (ngram kernel)
 UNITORCH_EXTENSIONS=NGRAM pip install .
 ```
 
-**Requires Python >= 3.10** and PyTorch 2.5+.
+Use `".[all]"` only when every optional backend is needed.
 
 For development commands that run `python3 -m unitorch...`, npm skill scripts,
 and unit tests, install the package first, normally with
@@ -79,28 +83,35 @@ python3 -m pytest ./tests
 
 # Run a single test file
 python3 -m pytest ./tests/cli/test_decorators.py
-
-# CI uses: PyTorch CPU, absl-py for test framework
 ```
 
-Tests use `absl.testing` (not plain pytest fixtures). Test files are in `tests/cli/` and `tests/models/`.
+Tests use `absl.testing` and `absl.testing.parameterized` where helpful. Test files live in `tests/cli/` and `tests/models/`. Coverage is still fairly light, so new features and bug fixes should ship with at least one targeted test and, when relevant, an updated example config.
+
+## Documentation
+
+```bash
+mkdocs serve
+mkdocs build
+```
+
+Source documentation belongs in `wiki/`; `docs/` is generated output. Update `wiki/` first, then regenerate `docs/` as needed.
 
 ## CLI Entry Points
 
-Six commands defined in `pyproject.toml` under `[project.scripts]`:
+Six commands are defined in `pyproject.toml` under `[project.scripts]`:
 
 | Command | Console module | Purpose |
 |---------|---------------|---------|
-| `unitorch-train` | `cli.consoles.train` | Train models (supports torchrun) |
+| `unitorch-train` | `cli.consoles.train` | Train models (supports `torchrun`) |
 | `unitorch-eval` | `cli.consoles.eval` | Evaluate models |
 | `unitorch-infer` | `cli.consoles.infer` | Run inference |
 | `unitorch-fastapi` | `cli.consoles.fastapi` | FastAPI model server |
-| `unitorch-copilot` | `cli.consoles.copilot:main` | Unitorch-native agent (similar to Claude / OpenCode) |
-| `unitorch-copilot-cli` | `cli.consoles.copilot:cli_main` | CLI tool for agent use — invokes registered copilot tools |
+| `unitorch-copilot` | `cli.consoles.copilot:main` | Unitorch-native agent |
+| `unitorch-copilot-cli` | `cli.consoles.copilot:cli_main` | CLI tool for agent use |
 
-All commands except `unitorch-copilot-cli` consume `.ini` config files. Examples in `cli/configs/`.
+All commands except `unitorch-copilot-cli` consume `.ini` config files. Examples live in `src/unitorch/cli/configs/`.
 
-One-off scripts (previously `unitorch-launch`) are now run directly with:
+One-off scripts that previously used `unitorch-launch` should now run directly with:
 
 ```bash
 python3 -m unitorch.cli.<module>
@@ -108,153 +119,165 @@ python3 -m unitorch.cli.<module>
 
 ### `unitorch-copilot-cli`
 
-Invokes a registered `copilot_tool` by name. Format:
+`unitorch-copilot-cli` invokes a registered `copilot_tool` by name:
 
 ```bash
 unitorch-copilot-cli <name> [--key value ...]
-# e.g.
 unitorch-copilot-cli core/copilot/pkg_infos
 ```
 
-Copilot tools live in `src/unitorch/cli/copilots/`. Each tool is a class that
-extends `GenericCopilotTool` and is registered with `@register_copilot_tool("core/copilot/<name>")`.
-It must implement `launch(**kwargs)`, `describe()`, and `usage()`.
+Copilot tools live in `src/unitorch/cli/copilots/`. Each tool is a class extending `GenericCopilotTool`, registered with `@register_copilot_tool("core/copilot/<name>")`, and must implement `launch(**kwargs)`, `describe()`, and `usage()`.
 
-To list all registered components (models, processes, fastapis, etc.):
+To list registered components:
 
 ```bash
-unitorch-copilot-cli core/copilot/pkg_infos                  # list all types
-unitorch-copilot-cli core/copilot/pkg_infos --name model      # list registered models only
-unitorch-copilot-cli core/copilot/pkg_infos --name process    # list registered processes only
-# available types: process, copilot_tool, model, fastapi,
-#                  score, dataset, loss, optimizer, scheduler, task, writer
+unitorch-copilot-cli core/copilot/pkg_infos
+unitorch-copilot-cli core/copilot/pkg_infos --name model
+unitorch-copilot-cli core/copilot/pkg_infos --name process
 ```
+
+Available listing types include `process`, `copilot_tool`, `model`, `fastapi`, `score`, `dataset`, `loss`, `optimizer`, `scheduler`, `task`, and `writer`.
+
+## Project Structure
+
+- `src/unitorch/models/`: model wrappers and processors
+- `src/unitorch/cli/`: configuration-driven CLI layer
+- `src/unitorch/cli/models/`: model config adapters
+- `src/unitorch/cli/tasks/`: task runners
+- `src/unitorch/cli/consoles/`: entry point implementations
+- `src/unitorch/cli/fastapis/`: FastAPI endpoint definitions
+- `src/unitorch/datasets/`: dataset implementations
+- `src/unitorch/losses/`, `src/unitorch/scores/`: losses and metrics
+- `src/unitorch/optims/`, `src/unitorch/schedulers/`: optimization wrappers
+- `src/unitorch/tasks/`: high-level task abstractions
+- `src/unitorch/clib/`: optional CUDA C++ extensions
+- `src/unitorch/cli/configs/`: runnable `.ini` examples
+- `tests/`: automated checks
+
+Add new modules in the closest existing package and keep filenames in `snake_case`.
 
 ## Architecture
 
-### Configuration System (`src/unitorch/cli/core.py`)
+### Configuration System
 
-`Config` extends Python's `configparser.ConfigParser` with:
+`src/unitorch/cli/core.py` defines `Config`, which extends Python's `configparser.ConfigParser` with:
+
 - Extended interpolation between sections
-- Safe AST-based value parsing (auto-converts strings to Python types)
+- Safe AST-based value parsing from strings into Python types
 - Section freezing for scoped parameter resolution
 - CLI parameter override via `params=[[section, key, value], ...]`
 - Remote file loading support
 
-### Decorator Pattern (`src/unitorch/cli/decorators.py`)
+### Decorator Pattern
 
-Two key decorators wire config sections to class constructors and methods:
-- `@config_defaults_init(section)` — on `from_config` classmethods, auto-populates `__init__` params from the config section
-- `@config_defaults_method(section)` — on instance methods, reads params from the config attached via `__unitorch_setting__`
+`src/unitorch/cli/decorators.py` defines the two key decorators used across the codebase:
 
-Every model/pipeline class follows this pattern: `__init__` takes explicit args, `from_config` classmethod reads them from config.
+- `@config_defaults_init(section)`: used on `from_config` classmethods to auto-populate `__init__` parameters from a config section
+- `@config_defaults_method(section)`: used on instance methods to read parameters from the config attached through `__unitorch_setting__`
 
-### Package Layout (`src/unitorch/`)
+Every model and pipeline class should follow the same pattern: explicit `__init__` arguments plus a `from_config` classmethod that reads from config.
 
-- `models/` — 38+ model wrappers (each with `modeling.py`, `processing.py`), thin layers over HuggingFace Transformers
-- `cli/` — configuration-driven layer
-  - `cli/models/` — model config adapters
-  - `cli/tasks/` — task runners
-  - `cli/consoles/` — entry point implementations
-  - `cli/fastapis/` — FastAPI endpoint definitions
-- `datasets/` — dataset implementations
-- `losses/`, `scores/` — loss functions and evaluation metrics
-- `optims/`, `schedulers/` — optimizer and LR scheduler wrappers
-- `tasks/` — high-level task abstractions
-- `clib/` — optional CUDA C++ extensions
-
-### Environment Variables
+## Environment Variables
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `UNITORCH_CACHE` | `~/.cache/unitorch` | Model/data cache (also sets HF_HOME, TRANSFORMERS_CACHE) |
+| `UNITORCH_CACHE` | `~/.cache/unitorch` | Model and data cache; also sets `HF_HOME` and `TRANSFORMERS_CACHE` |
 | `UNITORCH_TEMP` | `/tmp/unitorch` | Temporary files |
 | `UNITORCH_HOME` | `~/.unitorch` | Home directory |
-| `UNITORCH_DEBUG` | `INFO` | Log level: OFF, INFO, DETAIL, CPU, ALL. CPU mode disables CUDA |
-| `UNITORCH_EXTENSIONS` | unset | Set to "NGRAM" to build CUDA extensions |
+| `UNITORCH_DEBUG` | `INFO` | Log level: `OFF`, `INFO`, `DETAIL`, `CPU`, `ALL` |
+| `UNITORCH_EXTENSIONS` | unset | Set to `NGRAM` to build CUDA extensions |
+
+`UNITORCH_DEBUG=CPU` disables CUDA.
 
 ## `@replace` Decorator
 
-Defined in `src/unitorch/utils/decorators.py`. Process-global monkey-patcher: replaces a target class across all loaded modules at import time, including rewriting subclass `__bases__`. Used to override upstream library behaviour (e.g. `diffusers`, `datasets`) without forking. Replacement classes inherit from the target and are named `<Original>V2` by convention. See `skills/replace-decorator/SKILL.md` for full details.
+`src/unitorch/utils/decorators.py` defines `@replace`, a process-global monkey patcher that replaces a target class across loaded modules at import time, including rewriting subclass `__bases__`. It is used to override upstream library behavior, such as in `diffusers` or `datasets`, without forking. Replacement classes inherit from the target and are named `<Original>V2` by convention.
 
 ## CLI Argument Conventions
 
-- All command-line scripts must use the `fire` package for argument parsing. Do **not** use `argparse`, `click`, or `sys.argv` directly.
+- All command-line scripts must use the `fire` package for argument parsing.
+- Do not use `argparse`, `click`, or direct `sys.argv` handling.
 
 ## INI Config Generation Conventions
 
-- When generating `.ini` config files for `unitorch-fastapi`, always set `device = cpu` in `[core/cli]`. Train / eval / infer configs do not need this key.
+- When generating `.ini` config files for `unitorch-fastapi`, always set `device = cpu` in `[core/cli]`.
+- Train, eval, and infer configs do not require this key.
 
 ## Sync Requirements After Code Changes
 
-After **any** code change (adding/removing models, CLI commands, processors, etc.), always keep the following in sync:
+After any code change that adds, removes, or modifies models, CLI commands, processors, or related components, keep the following in sync:
 
-1. **`src/unitorch/cli/configs/`** — add, update, or remove `.ini` config files to match the current set of supported models and pipelines.
-2. **`mkdocs.yml`** & **`wiki/`** — update the docs navigation and any auto-generated API references to reflect the change.
-3. **`README.md`** — update the Supported Models table and CLI Commands table.
+1. `src/unitorch/cli/configs/`: add, update, or remove `.ini` files
+2. `mkdocs.yml` and `wiki/`: update navigation and API references
+3. `README.md`: update the supported models table and CLI commands table
 
 ## Code Constraints
 
-> **No AutoClass — ever.**
-> All model and processor classes in this repo must be instantiated and defined explicitly using their full concrete class names. Using any HuggingFace AutoClass (`AutoModel`, `AutoModelForCausalLM`, `AutoTokenizer`, `AutoProcessor`, `AutoConfig`, `AutoFeatureExtractor`, etc.) is **strictly prohibited**. Every class definition and its implementation must be fully transparent and visible in source — no dynamic dispatch, no opaque factory resolution.
+> No AutoClass, ever.
+>
+> All model and processor classes in this repository must be instantiated and defined explicitly using their full concrete class names. Using any HuggingFace AutoClass, including `AutoModel`, `AutoModelForCausalLM`, `AutoTokenizer`, `AutoProcessor`, `AutoConfig`, and `AutoFeatureExtractor`, is strictly prohibited. Every class definition and its implementation must remain fully transparent in source. Avoid dynamic dispatch and opaque factory resolution.
+
+## Coding Style And Naming
+
+Use 4-space indentation, `snake_case` for modules, functions, and files, and `CamelCase` for classes. Follow the surrounding import order and docstring style. New public APIs should include concise docstrings and type hints where practical. No repo-level formatter configuration is checked in, so match the local style instead of reformatting unrelated code.
 
 ## Key Patterns
 
-- Models are thin wrappers around HuggingFace `transformers` classes — check upstream docs for model-specific behavior.
-- PEFT (LoRA/DPO/GRPO) integration lives in `models/peft/` and is applied as a wrapper around base models.
-- Diffusion model support (StableFlux, Wan video, QWenImage) uses the `diffusers` library under `models/diffusers/`.
-- Config files use INI format with section names like `core/model`, `core/fastapi/pipeline`, `core/task` to wire components together.
+- Models are thin wrappers around HuggingFace `transformers` classes; check upstream docs for model-specific behavior
+- PEFT integration, including LoRA, DPO, and GRPO (with optional separate-process sampling via `SeparateProcessGRPOSampler`, composing with `core/task/supervised` / `core/task/deepspeed/supervised`), lives under `models/peft/`
+- Diffusion support, including FLUX.2, FLUX.3, QWenImage, Wan, Lucy, and VAE, lives under `models/diffusers/`
+- Config files use INI sections such as `core/model`, `core/fastapi/pipeline`, and `core/task` to wire components together
 
 ## CLI Model Reference
 
-> **Critical**: `cli/models/<name>/__init__.py` files only do side-effect imports (`import unitorch.cli.models.X.modeling`). They do **not** re-export classes. Wiki docstring references and any direct imports **must** use the full submodule path, e.g. `unitorch.cli.models.bart.processing.BartProcessor`.
+`cli/models/<name>/__init__.py` files only do side-effect imports such as `import unitorch.cli.models.X.modeling`. They do not re-export classes. Wiki docstring references and any direct imports must therefore use the full submodule path, for example `unitorch.cli.models.qwen.processing.QWenProcessor`.
 
-### Required Data Flow Contract for `unitorch-train` / `unitorch-infer`
+### Required Data Flow Contract For `unitorch-train` And `unitorch-infer`
 
-All CLI models that integrate with `unitorch-train` or `unitorch-infer` **must strictly follow** the data flow contracts below. Adherence is required for registered components (models, processors, writers) to be composable and reusable across the framework.
+All CLI models that integrate with `unitorch-train` or `unitorch-infer` must follow the contracts below so processors, models, losses, post-processors, and writers remain composable.
 
 #### Training Flow
 
-```
+```text
 raw data (text, PIL image, etc.)
-  → preprocess        → tensor(s)
-  → collate_fn        → batched tensor(s)   # stack or concat, depending on preprocess output type
-  → model forward     → tensor(s)
-  → loss compute      → scalar loss
-  → backward / optim update
+  -> preprocess        -> tensor(s)
+  -> collate_fn        -> batched tensor(s)
+  -> model forward     -> tensor(s)
+  -> loss compute      -> scalar loss
+  -> backward / optim update
 ```
 
-- **preprocess**: takes raw data, returns tensor(s). Each output field's type determines how `collate_fn` handles it.
-- **collate_fn**: stacks or concatenates tensors depending on whether the preprocess output is a fixed-shape tensor (stack) or variable-length sequence (concat). The collation strategy must be consistent with the preprocess output contract: **stack** produces a single batched tensor (shape `[B, ...]`); **concat** produces a `list` of tensors (one per sample, shapes may differ).
-- **model forward**: receives batched tensors, returns tensor(s) fed into the loss.
-- **loss compute**: operates on model outputs and labels, returns a scalar.
+- `preprocess` takes raw data and returns tensor(s)
+- `collate_fn` stacks fixed-shape tensors or concatenates variable-length sequences consistently with the preprocess contract
+- `model forward` receives batched tensors and returns outputs for the loss
+- `loss compute` operates on model outputs and labels and returns a scalar
 
 #### Inference Flow
 
-```
+```text
 raw data (text, PIL image, etc.)
-  → preprocess        → tensor(s)
-  → collate_fn        → batched tensor(s)   # stack or concat, depending on preprocess output type
-  → model forward     → tensor(s)
-  → postprocess       → raw data (pandas DataFrame format)
-  → writer            → output file (jsonl, tsv, parquet, etc.)
+  -> preprocess        -> tensor(s)
+  -> collate_fn        -> batched tensor(s)
+  -> model forward     -> tensor(s)
+  -> postprocess       -> raw data (pandas DataFrame format)
+  -> writer            -> output file
 ```
 
-- **preprocess** and **collate_fn**: same contract as training.
-- **model forward**: receives batched tensors, returns tensor(s) passed to postprocess.
-- **postprocess**: converts model output tensors back to human-readable form; **must return a `pandas.DataFrame`**.
-- **writer**: consumes the DataFrame and writes to disk in the configured format (jsonl, tsv, parquet, etc.). Registered writers are reusable across models as long as the DataFrame schema is respected.
+- `preprocess` and `collate_fn` follow the same contract as training
+- `model forward` returns tensors for post-processing
+- `postprocess` must convert outputs into human-readable form and return a `pandas.DataFrame`
+- `writer` consumes the DataFrame and writes configured formats such as `jsonl`, `tsv`, or `parquet`
 
 ### Config Section Naming Convention
 
 | Category | Section pattern | Example |
-|----------|----------------|---------|
+|----------|-----------------|---------|
 | Processor | `core/process/<name>` | `core/process/llama` |
 | Classification model | `core/model/classification/<name>` | `core/model/classification/roberta` |
 | Generation model | `core/model/generation/<name>` | `core/model/generation/llama` |
-| Detection model | `core/model/detection/<name>` | `core/model/detection/detr` |
+| Detection model | `core/model/detection/<name>` | `core/model/detection/grounding_dino` |
 | Segmentation model | `core/model/segmentation/<name>` | `core/model/segmentation/sam` |
-| Diffusion model | `core/model/diffusers/<task>/<name>` | `core/model/diffusers/text2image/stable_flux` |
+| Diffusion model | `core/model/diffusers/<task>/<name>` | `core/model/diffusers/text2image/flux2` |
 | PEFT LoRA | `core/model/<task>/peft/lora/<name>` | `core/model/generation/peft/lora/llama` |
 | PEFT DPO | `core/model/generation/peft/dpo/lora/<name>` | `core/model/generation/peft/dpo/lora/qwen3` |
 | PEFT GRPO | `core/model/generation/peft/grpo/lora/<name>` | `core/model/generation/peft/grpo/lora/qwen3` |
@@ -263,28 +286,32 @@ raw data (text, PIL image, etc.)
 
 | Module | Foundation classes | CLI config section(s) |
 |--------|-------------------|----------------------|
-| **bart** | BartProcessor, BartForGeneration | `core/process/bart`, `core/model/generation/bart` |
-| **beit** | BeitProcessor, BeitForImageClassification | `core/process/beit`, `core/model/classification/beit` |
-| **bert** | BertProcessor, BertForClassification | `core/process/bert`, `core/model/classification/bert` |
-| **bria** | BRIAProcessor, BRIAForSegmentation | `core/process/bria`, `core/model/segmentation/bria` |
-| **chinese_clip** | ChineseClipProcessor, ChineseClipForPretrain/Classification/TextClassification/ImageClassification | `core/process/chinese_clip`, `core/model/pretrain\|classification/chinese_clip` |
-| **clip** | ClipProcessor, ClipForPretrain/Classification/TextClassification/ImageClassification | `core/process/clip`, `core/model/pretrain\|classification/clip` |
-| **detr** | DetrProcessor, DetrForDetection | `core/process/detr`, `core/model/detection/detr` |
-| **diffusers** | StableFluxProcessor, StableFluxFor{Text2Image,Image2Image,ImageRedux,ImageInpainting,Kontext2Image}, WanFor{Text2Video,Image2Video}, QWenImageProcessor, QWenImageText2ImageGeneration, QWenImageEditingGeneration | `core/process/diffusion/{stable_flux,wan,qwen_image}`, `core/model/diffusers/{text2image,image2image,image_redux,inpainting,kontext2image}/stable_flux`, `core/model/diffusers/{text2video,image2video}/wan`, `core/model/diffusers/{text2image,editing}/qwen_image` |
-| **dinov2** | DinoV2Processor, DinoV2ForImageClassification | `core/process/dinov2`, `core/model/classification/dinov2` |
-| **dpt** | DPTProcessor, DPTForDepthEstimation | `core/process/dpt`, `core/model/dpt` |
-| **grounding_dino** | GroundingDinoProcessor, GroundingDinoForDetection | `core/process/grounding_dino`, `core/model/detection/grounding_dino` |
-| **kolors** | KolorsMPSProcessor, KolorsMPSModel | `core/process/kolors/mps`, `core/model/classification/kolors/mps` |
-| **llama** | LlamaProcessor, LlamaForClassification/Generation | `core/process/llama`, `core/model/classification\|generation/llama` |
-| **llava** | LlavaMistralClipProcessor, LlavaLlamaSiglipProcessor, LlavaMistralClipFor{Classification,Generation}, LlavaLlamaSiglipForGeneration | `core/process/llava/{mistral_clip,llama_siglip}`, `core/model/{classification,generation}/llava/{mistral_clip,llama_siglip}` |
-| **mask2former** | Mask2FormerProcessor, Mask2FormerForSegmentation | `core/process/mask2former`, `core/model/segmentation/mask2former` |
-| **mbart** | MBartProcessor, MBartForGeneration | `core/process/mbart`, `core/model/generation/mbart` |
-| **mistral** | MistralProcessor, MistralForClassification/Generation | `core/process/mistral`, `core/model/classification\|generation/mistral` |
-| **peft** | ClipLoraForMatching/TextMatching, LlamaLoraFor{Classification,Generation}, LlavaMistralClipLoraFor{Classification,Generation}, LlavaLlamaSiglipLoraForGeneration, MistralLoraFor{Classification,Generation}, QWen3LoraForGeneration, QWen3DPOLoraForGeneration, QWen3GRPOLoraForGeneration, QWen3VLLoraForGeneration, QWen3VLDPOLoraForGeneration | `core/model/{matching,classification,generation}/peft/lora/...` |
-| **qwen** | QWenProcessor, QWenVLProcessor, QWen3ForGeneration, QWen3VLForGeneration | `core/process/qwen`, `core/process/qwen_vl`, `core/model/generation/qwen3`, `core/model/generation/qwen3_vl` |
-| **roberta** | RobertaProcessor, RobertaForClassification/MaskLM | `core/process/roberta`, `core/model/classification/roberta` |
-| **sam** | SamProcessor, SamForSegmentation | `core/process/sam`, `core/model/segmentation/sam` |
-| **segformer** | SegformerProcessor, SegformerForSegmentation | `core/process/segformer`, `core/model/segmentation/segformer` |
-| **siglip** | SiglipProcessor, SiglipForPretrain/Classification/TextClassification/ImageClassification/Matching | `core/process/siglip`, `core/model/pretrain\|classification\|matching/siglip` |
-| **swin** | SwinProcessor, SwinForImageClassification | `core/process/swin`, `core/model/classification/swin` |
-| **xlm_roberta** | XLMRobertaProcessor, XLMRobertaForClassification/MaskLM, XLMRobertaXLForClassification | `core/process/xlm_roberta`, `core/model/classification/xlm_roberta` |
+| `bria` | `BRIAProcessor`, `BRIAForSegmentation` | `core/process/bria`, `core/model/segmentation/bria` |
+| `clip` | `ClipProcessor`, `ClipForPretrain`, `ClipForClassification`, `ClipForTextClassification`, `ClipForImageClassification` | `core/process/clip`, `core/model/pretrain\|classification/clip` |
+| `diffusers` | `Flux2Processor`, `Flux2ForText2ImageGeneration`, `Flux2ForImageEditingGeneration`, `Flux3Processor`, `Flux3ForText2ImageGeneration`, `Flux3ForImageEditingGeneration`, `QWenImageProcessor`, `QWenImageText2ImageGeneration`, `QWenImageEditingGeneration`, `WanProcessor`, `WanForText2VideoGeneration`, `WanForImage2VideoGeneration`, `LucyProcessor`, `LucyForVideoEditingGeneration`, `VAEForPretrain` | `core/process/diffusion/{flux2,flux3,qwen_image,wan,lucy}`, `core/model/diffusers/...` |
+| `dinov2` | `DinoV2Processor`, `DinoV2ForImageClassification` | `core/process/dinov2`, `core/model/classification/dinov2` |
+| `gemma` | `GemmaProcessor`, `GemmaVLProcessor`, `GemmaForGeneration`, `GemmaVLForGeneration` | `core/process/gemma`, `core/process/gemma_vl`, `core/model/generation/gemma`, `core/model/generation/gemma_vl` |
+| `grounding_dino` | `GroundingDinoProcessor`, `GroundingDinoForDetection` | `core/process/grounding_dino`, `core/model/detection/grounding_dino` |
+| `llama` | `LlamaProcessor`, `LlamaForClassification`, `LlamaForGeneration` | `core/process/llama`, `core/model/classification\|generation/llama` |
+| `mask2former` | `Mask2FormerProcessor`, `Mask2FormerForSegmentation` | `core/process/mask2former`, `core/model/segmentation/mask2former` |
+| `megatron` | `MegatronCheckpointMixin`, `GenericMegatronModel`, `MegatronGPTForGeneration` | `core/model/generation/megatron/gpt`, `core/task/megatron/supervised` |
+| `onnx` | `GenericOnnxModel` | ONNX runtime wrappers |
+| `peft` | `ClipLoraForImageClassificationV2`, `ClipLoraForMatching`, `ClipLoraForTextMatching`, `GemmaLoraForGeneration`, `LlamaLoraForClassification`, `LlamaLoraForGeneration`, `QWen3LoraForGeneration`, `QWen3DPOLoraForGeneration`, `QWen3GRPOLoraForGeneration`, `QWen3VLLoraForGeneration`, `QWen3VLDPOLoraForGeneration`, `Flux2LoraFor*`, `Flux3LoraFor*`, `QWenImageLoraFor*`, `WanLoraFor*`, `LucyLoraForVideoEditingGeneration` | `core/model/{matching,classification,generation,diffusers}/peft/lora/...` |
+| `qwen` | `QWenProcessor`, `QWenVLProcessor`, `QWen3ForGeneration`, `QWen3VLForGeneration` | `core/process/qwen`, `core/process/qwen_vl`, `core/model/generation/qwen3`, `core/model/generation/qwen3_vl` |
+| `roberta` | `RobertaProcessor`, `RobertaForClassification`, `RobertaForMaskLM` | `core/process/roberta`, `core/model/classification/roberta` |
+| `sam` | `SamProcessor`, `SamForSegmentation` | `core/process/sam`, `core/model/segmentation/sam` |
+| `siglip` | `SiglipProcessor`, `SiglipForPretrain`, `SiglipForClassification`, `SiglipForTextClassification`, `SiglipForImageClassification`, `SiglipForMatching` | `core/process/siglip`, `core/model/pretrain\|classification\|matching/siglip` |
+| `swin` | `SwinProcessor`, `SwinForImageClassification` | `core/process/swin`, `core/model/classification/swin` |
+| `vllm` | `VLLMForGeneration`, `VLLMVLForGeneration` | `core/model/vllm/...` |
+
+## Manual Integration Pattern
+
+The standard multi-GPU CLI pattern for manual checks is:
+
+```bash
+torchrun --no_python --nproc_per_node 4 unitorch-train src/unitorch/cli/configs/generation/qwen.lora.ini ...
+```
+
+## Commit And Pull Request Guidelines
+
+Recent commits use short, lower-case subjects such as `update qwen` and `clean up code`. Keep commit titles brief, imperative, and scoped to one change. Pull requests should describe the behavior change, list the commands you ran, and link any related issue plus the affected config or example paths. Include screenshots only when documentation or serving output changes.
